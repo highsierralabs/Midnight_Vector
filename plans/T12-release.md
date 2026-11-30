@@ -4,9 +4,9 @@ title: Public release - README, MIT licence, notices, GitHub Pages
 status: done
 owner: T12 executor, for the operator
 depends_on: [T10]
-owns: [README.md, LICENSE, THIRD-PARTY-NOTICES.md, CONTRIBUTING.md, docs/screenshots/**, .github/**, plans/T12-release.md]
+owns: [README.md, LICENSE, THIRD-PARTY-NOTICES.md, CONTRIBUTING.md, docs/screenshots/**, .github/**, docs/GOVERNANCE.md, .githooks/**, plans/T12-release.md]
 reads: [architecture.md, Agents.md, plans/**, package.json, vite.config.ts, src/ui/copy.ts, src/input/keys.ts, src/sim/rules.ts]
-updated: 2026-11-13T04:56Z
+updated: 2026-11-30T01:20Z
 ---
 
 ## 1. Purpose
@@ -54,7 +54,7 @@ Terms:
 
 ## 3. Scope
 
-**Owned** (new files): `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `CONTRIBUTING.md`, `docs/screenshots/**`, `.github/**`, `plans/T12-release.md`.
+**Owned** (new files): `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `CONTRIBUTING.md`, `docs/screenshots/**`, `.github/**`, `plans/T12-release.md`. Amendment G (2026-11-30) adds `docs/GOVERNANCE.md` and `.githooks/**`.
 
 **Changes outside `owns`, each through its owner:**
 
@@ -429,6 +429,7 @@ Branch protection is verified by reading it back only. The direct test would be 
 - The earlier entries that say this plan's edits are not committed were true when written. Those edits were committed as `83f5d11` before this amendment, at the operator's word.
 - After the push: the Pages run for the pushed commit and GitHub's rendered README (a `<video>` element, three image sources, read with and without a token) are checked and reported to the operator in session. This is the first deploy triggered by a push to the public repository. Nothing more is written here unless one of them fails.
 - [x] 2026-11-13T04:56Z **Amendment C (the cameras and landscape play in the README), at the operator's word, verbatim: "Add the C key and the landscape play to the readme."** `README.md`, How to play: the keyboard row gains "C changes the camera"; a paragraph names the three cameras, the C key, the CAMERA button and that the choice is remembered; a paragraph says a phone plays in landscape, asks to be turned when held upright and holds a run in the cruise menu meanwhile, and that tablets play either way up; the cruise menu's list gains the camera. Each sentence is what T13 built and tested (`plans/T13-views.md`). Section 4.1's copy of the text carries the same four changes. Status stays `done`.
+- [x] 2026-11-30T01:20Z **Amendment G (the git governance baseline), at the operator's word, verbatim: "Go-ahead and make the changes to the four repos."** The operator ratified the baseline on 2026-11-29 ("BASELINE.md ratified as written."; `https://github.com/highsierralabs/Git_Governance`, `BASELINE.md` version 1.0) and chose the repositories where a push publishes as the first to adopt it. Added: `docs/GOVERNANCE.md`, this repository's settings; `.githooks/`, the baseline's hook kit version 1.0, copied unchanged but for `governance.conf` (`publishes=true`, `adopted` set to `13e937b`) and one entry in `safety-allow` (R-20). `owns` and the §12 row gain `docs/GOVERNANCE.md` and `.githooks/**` (ledger DI-126), and the Git section of `Agents.md` points at the page and gives the command that switches the hooks on. No game code, test, contract or workflow changed. Checks before the commit: `npm run plans:check`, `15 plans, 3601 pattern pairs, 0 problems`; `npm run check` exit 0, `124 passed (124)`, `2067 passed | 2 skipped (2069)`, `glsl:check: 195 files scanned, 0 hits`; the public-safety scan of the staged tree, 0 findings with the one allowed line.
 
 ## 10. Surprises and discoveries
 
@@ -463,6 +464,10 @@ Branch protection is verified by reading it back only. The direct test would be 
 | **R-15: the video is a GitHub attachment, not a file in the repository** | It is the only form GitHub plays in a README. The cost: the file is outside the repository and its history, GitHub offers no simple way to delete it, and the README depends on GitHub keeping it. The operator was told this before uploading | 2026-11-12 | T12 executor; released by the operator |
 | **R-16: `docs/screenshots/title.png` is removed** | Nothing references it once the README shows the video. It stays in history from `cae2f58`. The operator saw this step and released it | 2026-11-12 | T12 executor; released by the operator |
 | **R-17: 960 x 540 at 60 frames a second for the README copy** | It had to fit 10 MB. GitHub shows a README video about that wide, and the game is fast, so smooth motion was preferred to a 1280 x 720 copy at 30 frames a second of the same size. The operator chose "the 540p version" | 2026-11-12 | T12 executor; chosen by the operator |
+| **R-18: the git governance baseline binds this repository, and R-1 gives way where they differ** | R-1 took the operator's observatory procedure as a reference only. The operator has since ratified a baseline drawn from it for every repository and chose this one among the first four. What R-1 declined stays declined, because the baseline leaves it out too: document identifiers and cards, a required commit-message prefix, the branch-and-worktree cycle | 2026-11-30 | Operator |
+| **R-19: no id scheme, and the 72-character subject limit from adoption on** | `Agents.md` asks for no id and the baseline makes one a setting. The operator kept the limit at 72. One of the 17 earlier subjects is longer; history is not rewritten | 2026-11-30 | Operator for the limit; T12 executor for the id scheme |
+| **R-20: one allow-list entry for the public-safety scan** | The scan flags the line of section 10 that shows how GitHub renders a placeholder path. It names no account. The entry is tied to this file and to that text, so a real path anywhere else is still refused | 2026-11-30 | T12 executor |
+| **R-21: the hooks are a copy in the repository, not a download or a submodule** | A hook that fetches code when it runs is a way in, and a clone should work offline. The copy is shell that needs only git, and the baseline's audit reports which kit version each repository carries | 2026-11-30 | T12 executor |
 
 ## 12. Contract change requests
 
@@ -495,6 +500,8 @@ None. T12 touches nothing under `src/contracts/**`.
 
 **Amendment V (2026-11-12):** the README now opens with a 34 s gameplay video in place of the title screenshot. The video is flown by a scripted pilot and has no sound. HC3 now includes that the video plays.
 
+**Amendment G (2026-11-30):** the repository follows the operator's git governance baseline, with its settings in `docs/GOVERNANCE.md` and its hooks in `.githooks/`. From the adoption commit on, a commit is refused for a non-ASCII message, a subject over 72 characters, a second line that is not blank, or AI attribution. A push is refused if it would not fast-forward, deletes a ref, moves a tag or carries a lightweight tag, or if the tracked files it carries hold a user-home path, the name of this machine or its account, a tailnet name or address, a hardware address, a private key or a credential. The hooks never stage, write or commit.
+
 **Not verified by this plan:**
 
 - The video in motion. The executor viewed still frames of it (title, after launch, each biome, the middle of each crossfade), not the video playing, and no browser other than GitHub's own renderer was asked to play it.
@@ -505,6 +512,8 @@ None. T12 touches nothing under `src/contracts/**`.
 - That a force-push or a deletion of `main` is actually refused. The settings were read back, not exercised.
 - The README sentences that restate `architecture.md`.
 - How one replaced path renders: the `<user>` in plain prose in `plans/T11-art-pass.md` (section 10).
+- The `pre-push` hook on a real push from this repository. It was run by hand here against the adoption commit, and its refusals were exercised in throwaway repositories by the kit's self-test (33 cases). The first real push is the operator's.
+- The hooks in any clone but this one. `core.hooksPath` is a local setting, so a fresh clone has no hooks until that one command is run.
 
 **Outside the repository, for the operator:** the workspace notes above this folder still describe the repository as private and say never to add a funnel because it would make the game public. The game is now public through Pages; the tailnet server is unchanged and still tailnet-only.
 
@@ -516,3 +525,4 @@ None. T12 touches nothing under `src/contracts/**`.
 - 2026-11-12T18:42Z Gate 2 passed and the plan closed: the repository is public, Pages serves the game, the settings are applied and read back, A9 to A12 pass. Sections 9 and 13 written. Status `done`, with HC1 to HC3 open. The edits to this plan since `086c514` are not committed.
 - 2026-11-12T21:13Z **Amendment V:** the README shows a gameplay video, a GitHub attachment, in place of `docs/screenshots/title.png`, which is removed (R-14 to R-17), at the operator's word. Sections 1, 4.1, 4.2, 7, 9, 10, 11 and 13 updated. `npm run plans:check`: `13 plans, 3187 pattern pairs, 0 problems`. `npm run check` exit 0: `119 passed (119)`, `1990 passed | 2 skipped (1992)`, `glsl:check: 189 files scanned, 0 hits`. The identifier scan: 0 lines. Status stays `done`, with HC1 to HC3 open.
 - 2026-11-13T04:56Z **Amendment C:** the README's How to play gains the C key, the three cameras and landscape play on phones, at the operator's word. Section 4.1 and section 9 updated.
+- 2026-11-30T01:20Z **Amendment G:** the repository adopts the operator's git governance baseline, at the operator's word. `docs/GOVERNANCE.md` and `.githooks/**` are new and join `owns` (R-18 to R-21). Sections 3, 9, 11 and 13 updated. Checks before the commit: `npm run plans:check`, `15 plans, 3601 pattern pairs, 0 problems`; `npm run check` exit 0, `124 passed (124)`, `2067 passed | 2 skipped (2069)`, `glsl:check: 195 files scanned, 0 hits`; the public-safety scan of the staged tree, 0 findings with the one allowed line. Status stays `done`, with HC1 to HC3 open.

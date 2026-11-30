@@ -1783,6 +1783,13 @@ The sentence now names three costs:
 - **Changed.** T05: `tests/visual/props.spec.ts`, A39 skips outside `gpu` (SK-1). T08: HC10 recorded as skipped. T11: Progress, Decision log, section 13, status `done`.
 - **What it gives up.** Safari on an iPhone stays unverified; the chase direction is not checked under software rendering.
 
+**DI-126. Git governance: the repository adopts the operator's baseline, and T12 gains the page and the hooks (T12 amendment G).**
+- **Source.** The operator, in session, 2026-11-29: "BASELINE.md ratified as written.", the subject limit kept at 72, and, verbatim: "Go-ahead and make the changes to the four repos." The baseline is public at `https://github.com/highsierralabs/Git_Governance`.
+- **T12.** `architecture.md` §12: its row gains `docs/GOVERNANCE.md` and `.githooks/**`, and the plan's `owns` gains the same two. No other plan owns either path.
+- **`Agents.md`.** The Git section points at `docs/GOVERNANCE.md` and gives the command that switches the hooks on. Nothing else in it changed.
+- **What changes in practice.** From the adoption commit on, a commit is refused for a non-ASCII message, a subject over 72 characters, a second line that is not blank, or AI attribution. A push is refused if it would not fast-forward, deletes a ref, moves a tag or carries a lightweight tag, or if the tracked files it carries hold a user-home path, the name of this machine or its account, a tailnet name or address, a hardware address, a private key or a credential. The hooks never stage, write or commit.
+- **Open.** The push, which is the operator's to ask for. It redeploys the game unchanged.
+
 ## Open after this pass
 
 Each has an owner and a named check. None is decided here, and none can be without running code or a person.
