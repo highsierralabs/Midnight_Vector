@@ -1864,11 +1864,345 @@ test.describe('pictures', () => {
 
 // ---- A27 ----
 
-test('listen: six WAVs by the download button, for the operator', async ({ page }, info) => {
+// ---- DS (amendment DS): the darksynth score, by the same instruments. Rows DS-A9 to DS-A20 of plan section 7. ----
+
+const DARK = 1;   // MusicTrack.DARKSYNTH, as a literal for the page functions
+/**
+ * Band shares in dB, low to high, [A] around the dark score's own readings [O: SYNC 1 -.6, -9.5, -22.5, -22.2; SYNC 16
+ * -.9, -8.3, -14.4, -23.7]. It carries less between 250 Hz and 2 k than the first score, whose windows are A10's.
+ */
+const DARK_BANDS: readonly (readonly [number, number])[] = [[-4, -0.3], [-12, -5], [-26, -11], [-28, -19]];
+/** Solo RMS by layer group [O], each held within 4 dB as A11 holds the first score's. */
+const DARK_SOLOS: Record<string, number> = { drums: -16.5, bass: -19.6, pad: -23.3, arp: -27.3, lead: -24 };
+/** The dark bass against the first score's on the same bar, share of level from 250 Hz to 2 k [O: 4.6 dB more]. */
+const DARK_BASS_GRIT_DB = 3;
+/** The dark lead against the first score's on the same bars, share of level from 2 to 8 k [O: 5.2 dB more]. */
+const DARK_LEAD_EDGE_DB = 3;
+
+test('dark: levels, full mix at SYNC 1, SYNC 16, and 44100 Hz', async ({ page }) => {
+  await open(page);
+  const rows = await page.evaluate(async (track) => {
+    const A = window.__audio!;
+    const base = { bar0: 0, bars: 16, sector: 0, key: 0, volume: [1, 1] as [number, number], track };
+    return {
+      sync1: await A.scene({ ...base, sync: 1 }),
+      sync16: await A.scene({ ...base, sync: 16 }),
+      hz44: await A.scene({ ...base, sync: 16, sampleRate: 44100 }),
+    };
+  }, DARK);
+  for (const [name, m] of Object.entries(rows)) {
+    console.log(`DS-A9 ${name}: peak ${m.peak.toFixed(3)}, RMS ${m.rmsDb.toFixed(2)} dBFS, clip ${m.clip}, bad ${m.bad}, dc ${m.dc.toExponential(1)}, crest ${m.crestDb.toFixed(1)}`);
+    expect(m.peak, name).toBeLessThanOrEqual(LEVEL_PEAK);
+    expect(m.rmsDb, name).toBeGreaterThanOrEqual(-19);
+    expect(m.rmsDb, name).toBeLessThanOrEqual(-12);
+    expect(m.clip, name).toBe(0);
+    expect(m.bad, name).toBe(0);
+    expect(Math.abs(m.dc), name).toBeLessThanOrEqual(0.001);
+  }
+});
+
+test('dark: levels, matrix of 6 sectors x keys 0, 6, 7 at SYNC 16, bars 16 to 23, and a storm of blips', async ({ page }) => {
+  test.setTimeout(600_000);
+  await open(page);
+  const r = await page.evaluate(async (track) => {
+    const A = window.__audio!;
+    const out: { sector: number; key: number; peak: number; rms: number; high: number; clip: number }[] = [];
+    for (let sector = 0; sector < 6; sector++) {
+      for (const key of [0, 6, 7]) {
+        const m = await A.scene({ bar0: 16, bars: 8, sync: 16, sector, key, track });
+        out.push({ sector, key, peak: m.peak, rms: m.rmsDb, high: m.bands[3], clip: m.clip });
+      }
+    }
+    const events: SceneEvent[] = [];
+    for (let i = 0; i < 64; i++) events.push({ bar: Math.floor(i / 16), step: i % 16, afterS: 0.01, kind: A.Ev.SHARD, x: 0, value: 100 });
+    const storm = await A.scene({ bar0: 0, bars: 4, sync: 16, sector: 0, key: 0, volume: [1, 1], events, track });
+    return { out, storm: { peak: storm.peak, clip: storm.clip } };
+  }, DARK);
+  const rows = r.out;
+  const peaks = rows.map((x) => x.peak);
+  const rms = rows.map((x) => x.rms);
+  console.log(`DS-A9b ${rows.length} cases: peak ${Math.min(...peaks).toFixed(3)} to ${Math.max(...peaks).toFixed(3)}, RMS ${Math.min(...rms).toFixed(2)} to ${Math.max(...rms).toFixed(2)}, high band ${Math.min(...rows.map((x) => x.high)).toFixed(1)} to ${Math.max(...rows.map((x) => x.high)).toFixed(1)}; storm peak ${r.storm.peak.toFixed(3)} clip ${r.storm.clip}`);
+  expect(rows).toHaveLength(18);
+  for (const x of rows) {
+    expect(x.peak, `sector ${x.sector} key ${x.key}`).toBeLessThanOrEqual(LEVEL_PEAK);
+    expect(x.rms, `sector ${x.sector} key ${x.key}`).toBeGreaterThanOrEqual(-19);
+    expect(x.rms, `sector ${x.sector} key ${x.key}`).toBeLessThanOrEqual(-12);
+    expect(x.clip).toBe(0);
+  }
+  expect(r.storm.peak).toBeLessThanOrEqual(LEVEL_PEAK);
+  expect(r.storm.clip).toBe(0);
+});
+
+test('dark: balance, solos and SYNC gates', async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page);
+  const groups = { drums: DRUMS, bass: [Layer.BASS], pad: [Layer.PAD], arp: [Layer.ARP], lead: [Layer.LEAD] };
+  const r = await page.evaluate(async ({ g, track }) => {
+    const A = window.__audio!;
+    const full = { bar0: 0, bars: 16, sector: 0, key: 0, track };
+    const base = { bar0: 16, bars: 8, sync: 16, sector: 0, key: 0, track };
+    const solos: Record<string, number> = {};
+    for (const [name, layers] of Object.entries(g)) solos[name] = (await A.scene({ ...base, layers })).rmsDb;
+    const gate = async (layer: number, sync: number): Promise<number> => (await A.scene({ bar0: 0, bars: 4, sector: 0, key: 0, sync, layers: [layer], track })).rmsDb;
+    const bass = await A.scene({ ...full, sync: 16, layers: g.bass });
+    const pad = await A.scene({ ...full, sync: 16, layers: g.pad });
+    return {
+      s1: await A.scene({ ...full, sync: 1 }),
+      s16: await A.scene({ ...full, sync: 16 }),
+      bassCorr: bass.corr, padCorr: pad.corr,
+      solos,
+      muted: (await A.scene({ ...base, layers: g.arp, faults: { muteLayer: g.arp[0]! } })).rmsDb,
+      arp3: await gate(g.arp[0]!, 3), arp4: await gate(g.arp[0]!, 4),
+      lead7: await gate(g.lead[0]!, 7), lead8: await gate(g.lead[0]!, 8),
+    };
+  }, { g: groups, track: DARK });
+  const fmt = (b: readonly number[]): string => b.map((x) => x.toFixed(1)).join(', ');
+  console.log(`DS-A10 SYNC 1 bands ${fmt(r.s1.bands)}, corr ${r.s1.corr.toFixed(2)}, mono ${r.s1.monoDb.toFixed(2)}`);
+  console.log(`DS-A10 SYNC 16 bands ${fmt(r.s16.bands)}, corr ${r.s16.corr.toFixed(2)}, mono ${r.s16.monoDb.toFixed(2)}`);
+  console.log(`DS-A10 bass solo corr ${r.bassCorr.toFixed(3)}; pad solo corr ${r.padCorr.toFixed(3)}`);
+  console.log(`DS-A11 ${JSON.stringify(Object.fromEntries(Object.entries(r.solos).map(([k, v]) => [k, +v.toFixed(1)])))}; muted ${r.muted.toFixed(0)}; arp ${r.arp3.toFixed(0)} then ${r.arp4.toFixed(1)}; lead ${r.lead7.toFixed(0)} then ${r.lead8.toFixed(1)}`);
+  for (const m of [r.s1, r.s16]) {
+    expect(m.bands[0]).toBeGreaterThanOrEqual(DARK_BANDS[0]![0]);
+    expect(m.bands[0]).toBeLessThanOrEqual(DARK_BANDS[0]![1]);
+    expect(m.bands[1]).toBeGreaterThanOrEqual(DARK_BANDS[1]![0]);
+    expect(m.bands[1]).toBeLessThanOrEqual(DARK_BANDS[1]![1]);
+    expect(m.bands[2]).toBeGreaterThanOrEqual(DARK_BANDS[2]![0]);
+    expect(m.bands[2]).toBeLessThanOrEqual(DARK_BANDS[2]![1]);
+    expect(m.bands[3]).toBeGreaterThanOrEqual(DARK_BANDS[3]![0]);
+    expect(m.bands[3]).toBeLessThanOrEqual(DARK_BANDS[3]![1]);
+    expect(m.corr).toBeGreaterThanOrEqual(0.4);
+    expect(m.corr).toBeLessThanOrEqual(0.97);
+    expect(m.monoDb).toBeGreaterThanOrEqual(-1.5);
+  }
+  expect(r.s16.bands[2] - r.s1.bands[2]).toBeGreaterThanOrEqual(3);
+  expect(r.bassCorr).toBeGreaterThanOrEqual(0.99);
+  expect(r.padCorr).toBeLessThanOrEqual(0.5);
+  for (const [name, level] of Object.entries(DARK_SOLOS)) {
+    expect(Math.abs(r.solos[name]! - level), name).toBeLessThanOrEqual(4);
+  }
+  expect(r.muted).toBeLessThan(-90);
+  expect(r.arp3).toBeLessThan(-90);
+  expect(r.arp4).toBeGreaterThanOrEqual(-30);
+  expect(r.lead7).toBeLessThan(-90);
+  expect(r.lead8).toBeGreaterThanOrEqual(-30);
+});
+
+test('dark: pitch, the render carries the dark composer notes and key', async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page);
+  const r = await page.evaluate(async ({ l, track }) => {
+    const A = window.__audio!;
+    const a = A.a;
+    const out: { key: number; margins: number[]; chroma: number[]; bassChroma: number[]; wrongMargins: number[]; wrongChroma: number[]; wrongBassChroma: number[] }[] = [];
+    for (const key of [0, 1, 5, 10]) {
+      const measure = async (faults: { transpose?: number }): Promise<{ margins: number[]; chroma: number[]; bassChroma: number[] }> => {
+        const bass = await A.render({ bar0: 0, bars: 4, sync: 1, sector: 0, key, layers: [l.bass], tailS: 0.3, faults, track });
+        const pad = await A.render({ bar0: 0, bars: 4, sync: 1, sector: 0, key, layers: [l.pad], tailS: 0.3, faults, track });
+        const margins: number[] = [];
+        const chroma: number[] = [];
+        const bassChroma: number[] = [];
+        for (let i = 0; i < 4; i++) {
+          const t0 = A.startS + i * A.barS;
+          const root = A.firstBass(i, 0, key, 1, track);
+          margins.push(a.bassMarginDb(bass.buffer.getChannelData(0), 48000, t0 + 0.02, t0 + 2.32, root));
+          // Harmonics 2 to 8 of a tone fall in four pitch classes: the root, its fifth, its major third and its seventh.
+          bassChroma.push(a.chromaInChord(bass.buffer.getChannelData(0), 48000, t0 + 0.9, [root % 12, (root + 7) % 12, (root + 4) % 12, (root + 10) % 12]));
+          chroma.push(a.chromaInChord(pad.buffer.getChannelData(0), 48000, t0 + 0.9, A.padPcs(i, 0, key, 1, track)));
+        }
+        return { margins, chroma, bassChroma };
+      };
+      const right = await measure({});
+      const wrong = await measure({ transpose: 1 });
+      out.push({ key, margins: right.margins, chroma: right.chroma, bassChroma: right.bassChroma, wrongMargins: wrong.margins, wrongChroma: wrong.chroma, wrongBassChroma: wrong.bassChroma });
+    }
+    return out;
+  }, { l: { bass: Layer.BASS, pad: Layer.PAD }, track: DARK });
+  for (const k of r) {
+    const f = (x: number[]): string => x.map((v) => v.toFixed(2)).join(' ');
+    console.log(`DS-A12 key ${k.key}: bass chroma ${f(k.bassChroma)}, margin ${f(k.margins)}; pad chroma ${f(k.chroma)}; transposed bass chroma ${f(k.wrongBassChroma)}, margin ${f(k.wrongMargins)}; pad chroma ${f(k.wrongChroma)}`);
+    // The bass is read by pitch class, not by A12's bassMarginDb, which is logged only: on this brighter bass its
+    // gate sidebands sit on the neighbour's harmonics at the bottom of the register, and a right F1 read -0.98 dB [O].
+    for (const c of k.bassChroma) expect(c).toBeGreaterThanOrEqual(0.55);
+    for (const c of k.chroma) expect(c).toBeGreaterThanOrEqual(0.85);
+    for (const c of k.wrongBassChroma) expect(c).toBeLessThanOrEqual(0.25);
+    for (const c of k.wrongChroma) expect(c).toBeLessThanOrEqual(0.5);
+  }
+});
+
+test('dark: another score, in other timbres, and the first score is what it was', async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page);
+  const r = await page.evaluate(async ({ l, track }) => {
+    const A = window.__audio!;
+    const a = A.a;
+    const base = { bar0: 16, bars: 4, sync: 16, sector: 0, key: 0 };
+    const first = (await A.render(base)).buffer.getChannelData(0).slice();
+    const firstByName = (await A.render({ ...base, track: 0 })).buffer.getChannelData(0).slice();
+    const dark = (await A.render({ ...base, track })).buffer.getChannelData(0).slice();
+    const darkAgain = (await A.render({ ...base, track })).buffer.getChannelData(0).slice();
+    // One bass note, the same in both: bar 0 at SYNC 1 is eighths on the tonic in either score.
+    const solo = async (t: number): Promise<{ low: number; mid: number }> => {
+      const m = await A.scene({ bar0: 0, bars: 1, sync: 1, sector: 0, key: 0, layers: [l.bass], track: t });
+      return { low: m.bands[0], mid: m.bands[1] };
+    };
+    const lead = async (t: number): Promise<number> => (await A.scene({ bar0: 0, bars: 4, sync: 8, sector: 0, key: 0, layers: [l.lead], track: t })).bands[2];
+    return {
+      same: a.maxAbsDiff(first, firstByName), differs: a.maxAbsDiff(first, dark), repeat: a.maxAbsDiff(dark, darkAgain),
+      bassFirst: await solo(0), bassDark: await solo(track),
+      leadFirst: await lead(0), leadDark: await lead(track),
+    };
+  }, { l: { bass: Layer.BASS, lead: Layer.LEAD }, track: DARK });
+  console.log(`DS-A17 first score by default vs by name ${r.same.toExponential(2)}; dark vs first ${r.differs.toExponential(2)}; dark repeat ${r.repeat.toExponential(2)}`);
+  console.log(`DS-A17 bass solo 250 Hz to 2 k share: first ${r.bassFirst.mid.toFixed(1)} dB, dark ${r.bassDark.mid.toFixed(1)} dB; lead solo 2 to 8 k share: first ${r.leadFirst.toFixed(1)} dB, dark ${r.leadDark.toFixed(1)} dB`);
+  expect(r.same).toBeLessThanOrEqual(5e-4);
+  expect(r.repeat).toBeLessThanOrEqual(5e-4);
+  expect(r.differs).toBeGreaterThan(1e-2);
+  // The clipped bass carries more of its level above 250 Hz than the first score's, and the dark lead more above 2 k.
+  expect(r.bassDark.mid - r.bassFirst.mid).toBeGreaterThanOrEqual(DARK_BASS_GRIT_DB);
+  expect(r.leadDark - r.leadFirst).toBeGreaterThanOrEqual(DARK_LEAD_EDGE_DB);
+});
+
+test('dark: change, a score change lands on a bar line with a crash, and each side is its own score', async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page);
+  const r = await page.evaluate(async ({ l, track }) => {
+    const A = window.__audio!;
+    const a = A.a;
+    const SWITCH = 5;    // the scene asks for the dark score from bar 5
+    const BACK = 10;     // and for the first one again from bar 10
+    const which = (b: number): number => (b < SWITCH ? 0 : b < BACK ? track : 0);
+    const scene = { bar0: 0, bars: 14, sync: 1, sector: 0, key: 0, tailS: 0.3, track: which };
+    const bassR = await A.render({ ...scene, layers: [l.bass] });
+    const bass = bassR.buffer.getChannelData(0).slice();
+    const pad = (await A.render({ ...scene, layers: [l.pad] })).buffer.getChannelData(0).slice();
+    const fx = A.mid((await A.render({ ...scene, layers: [l.crash] })).buffer);
+    // The form restarts on the phrase line at or before the change: bar 4 for the change at 5, bar 8 for the one at 10.
+    const bars: { bar: number; track: number; margin: number; bassChroma: number; chroma: number; wrongChroma: number }[] = [];
+    for (const [bar, t, origin] of [[1, 0, 0], [4, 0, 0], [5, track, 4], [6, track, 4], [9, track, 4], [10, 0, 8], [12, 0, 8]] as const) {
+      const t0 = A.startS + bar * A.barS;
+      const other = t === 0 ? track : 0;
+      const root = A.firstBass(bar - origin, 0, 0, 1, t);
+      bars.push({
+        bar, track: t,
+        margin: a.bassMarginDb(bass, 48000, t0 + 0.02, t0 + 2.32, root),
+        bassChroma: a.chromaInChord(bass, 48000, t0 + 0.9, [root % 12, (root + 7) % 12, (root + 4) % 12, (root + 10) % 12]),
+        chroma: a.chromaInChord(pad, 48000, t0 + 0.9, A.padPcs(bar - origin, 0, 0, 1, t)),
+        wrongChroma: a.chromaInChord(pad, 48000, t0 + 0.9, A.padPcs(bar - origin, 0, 0, 1, other)),
+      });
+    }
+    const hi = (bar: number): number => a.bandDb(fx, 48000, A.startS + bar * A.barS + 0.02, A.startS + bar * A.barS + 0.32, 6000, 16000);
+    return { bars, changes: bassR.stats.trackChanges, crash: [hi(5), hi(10)], quiet: [hi(6), hi(9), hi(11)] };
+  }, { l: { bass: Layer.BASS, pad: Layer.PAD, crash: Layer.CRASH }, track: DARK });
+  for (const b of r.bars) {
+    console.log(`DS-A18 bar ${b.bar} track ${b.track}: bass margin ${b.margin.toFixed(1)}, bass chroma ${b.bassChroma.toFixed(3)}, pad chroma ${b.chroma.toFixed(3)}, pad chroma of the other score's chord ${b.wrongChroma.toFixed(3)}`);
+    // The first score's bass by A18's margin, the dark bass by pitch class, as in the pitch row above.
+    if (b.track === 0) expect(b.margin, `bar ${b.bar}`).toBeGreaterThanOrEqual(3);
+    else expect(b.bassChroma, `bar ${b.bar}`).toBeGreaterThanOrEqual(0.55);
+    expect(b.chroma, `bar ${b.bar}`).toBeGreaterThanOrEqual(0.85);
+  }
+  // The control: where the two scores' chords differ in pitch classes, the other score's chord does not fit the render.
+  expect(r.bars.some((b) => b.wrongChroma < 0.7)).toBe(true);
+  console.log(`DS-A18 changes ${r.changes}; above 6 kHz at the two changes ${r.crash.map((x) => x.toFixed(1)).join(', ')} vs bars with none ${r.quiet.map((x) => x.toFixed(1)).join(', ')}`);
+  expect(r.changes).toBe(2);
+  for (const c of r.crash) for (const q of r.quiet) expect(c - q).toBeGreaterThan(20);
+});
+
+test('dark: live, the chosen score from the first start, a change while playing, sources as counted, in budget', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && m.text().startsWith('audio:'))) errors.push(m.text()); });
+  page.on('pageerror', (e) => { errors.push(e.message); });
+  await installRecorder(page);
+  await open(page);
+  // Before the gesture, as Ui.mount does it. Nothing audio may exist yet, and the choice has to survive to the first start.
+  await page.evaluate((track) => { window.__audio!.live.set({ track, sync: 16 }); }, DARK);
+  const early = await readRecorder(page);
+  expect(early.contexts).toBe(0);
+  expect(early.starts).toBe(0);
+  await page.mouse.click(START.x, START.y);
+  await waitLive(page);
+  const first = await page.evaluate(() => window.__audio!.live.stats());
+  expect(first.activeTrack).toBe(DARK);
+  expect(first.trackChanges).toBe(0);
+
+  // Each dark voice, played once on the live engine, starts exactly SOURCES_PER_NOTE sources, as the first score's do.
+  const perVoice = await page.evaluate((L) => {
+    const A = window.__audio!;
+    const p = A.live.probe();
+    const v = p.voices!;
+    const rec = (window as unknown as { __rec: { starts: number } }).__rec;
+    const t = p.ctx!.currentTime + 0.05;
+    const count = (f: () => void): number => {
+      const before = rec.starts;
+      f();
+      return rec.starts - before;
+    };
+    const pat = A.pattern(0, 0, 0, 16, 1);
+    let padVoices = 0;
+    for (let i = 0; i < pat.count; i++) if (pat.layer[i] === L.PAD) padVoices += 1;
+    return {
+      arp: count(() => v.arp(t, 76, 0.18, 1)),
+      hat: count(() => v.oneShot(L.HAT, t, 1, 1)),
+      kick: count(() => v.oneShot(L.KICK, t, 1, 1)),
+      bass: count(() => v.bass(t, 40, 0.2, 1)),
+      lead: count(() => v.lead(t, 72, 0.3, 1)),
+      padPerVoice: count(() => v.padChord(t, pat, 1)) / padVoices,
+    };
+  }, Layer);
+  console.log(`DS-A20 sources per note on the live dark voices: ${JSON.stringify(perVoice)}`);
+  expect(perVoice.kick).toBe(SOURCES_PER_NOTE[Layer.KICK]);
+  expect(perVoice.hat).toBe(SOURCES_PER_NOTE[Layer.HAT]);
+  expect(perVoice.bass).toBe(SOURCES_PER_NOTE[Layer.BASS]);
+  expect(perVoice.padPerVoice).toBe(SOURCES_PER_NOTE[Layer.PAD]);
+  expect(perVoice.arp).toBe(SOURCES_PER_NOTE[Layer.ARP]);
+  expect(perVoice.lead).toBe(SOURCES_PER_NOTE[Layer.LEAD]);
+
+  await page.evaluate(() => { window.__audio!.live.resetTicks(); });
+  await sleep(page, 1000);
+  await page.evaluate(() => { window.__audio!.live.resetTap(); });
+  await sleep(page, 9000);
+  const s = await page.evaluate(() => window.__audio!.live.stats());
+  console.log(`DS-A20 dark ${JSON.stringify(s)}`);
+  expect(s.state).toBe('running');
+  expect(s.late).toBe(0);
+  expect(s.skipped).toBe(0);
+  expect(s.tickP99).toBeLessThanOrEqual(2);
+  expect(s.tickMax).toBeLessThanOrEqual(10);
+  expect(s.peakSources).toBeLessThanOrEqual(MAX_LIVE_SOURCES);
+  expect(s.peakSources).toBeGreaterThan(20);
+  expect(s.tapMeanDb).toBeGreaterThanOrEqual(-30);
+  expect(s.tapPeak).toBeLessThanOrEqual(LEVEL_PEAK);
+  expect(s.tapPeak).toBeGreaterThan(0.05);
+  expect(s.anchors).toBe(1);
+  expect(s.activeTrack).toBe(DARK);
+
+  // A change while playing: in force within a bar and a window, and nothing is missed across it.
+  await page.evaluate(() => { window.__audio!.live.set({ track: 0 }); });
+  await sleep(page, 2600);
+  const back = await page.evaluate(() => window.__audio!.live.stats());
+  expect(back.activeTrack).toBe(0);
+  expect(back.trackChanges).toBe(1);
+  await page.evaluate((track) => { window.__audio!.live.set({ track }); }, DARK);
+  await sleep(page, 2600);
+  const again = await page.evaluate(() => window.__audio!.live.stats());
+  console.log(`DS-A20 after two changes ${JSON.stringify({ changes: again.trackChanges, active: again.activeTrack, late: again.late, skipped: again.skipped, peak: again.peakSources, tapPeak: again.tapPeak })}`);
+  expect(again.activeTrack).toBe(DARK);
+  expect(again.trackChanges).toBe(2);
+  expect(again.late).toBe(0);
+  expect(again.skipped).toBe(0);
+  expect(again.peakSources).toBeLessThanOrEqual(MAX_LIVE_SOURCES);
+  expect(again.tapPeak).toBeLessThanOrEqual(LEVEL_PEAK);
+  expect(errors).toEqual([]);
+});
+
+test('listen: twelve WAVs by the download button, for the operator', async ({ page }, info) => {
   test.setTimeout(600_000);
   await open(page);
   const names = await page.evaluate(() => [...window.__audio!.presets]);
-  expect(names).toEqual(['01-sync-ramp', '02-full-form-sync8', '03-sector-change', '04-play-with-events', '05-top-tier-sector3', '06-drums']);
+  expect(names).toEqual([
+    '01-sync-ramp', '02-full-form-sync8', '03-sector-change', '04-play-with-events', '05-top-tier-sector3', '06-drums',
+    '07-dark-sync-ramp', '08-dark-full-form-sync8', '09-dark-sector-change', '10-dark-play-with-events', '11-dark-top-tier-sector3', '12-score-change',
+  ]);
   for (const name of names) {
     await page.selectOption('#preset', name);
     const pending = page.waitForEvent('download', { timeout: 300_000 });

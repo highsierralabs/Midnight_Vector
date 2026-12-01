@@ -26,7 +26,7 @@ function rig(o: { throwOnLost: boolean }) {
     showFatal(r: FatalReason) { log.push(`showFatal:${r}`); },
   };
   const audio: AudioEngine = {
-    unlock: () => Promise.resolve(), frame() { /* not used */ }, setVolume() { /* not used */ },
+    unlock: () => Promise.resolve(), frame() { /* not used */ }, setVolume() { /* not used */ }, setTrack() { /* not used */ },
     suspend() { /* not used */ }, resume() { /* not used */ }, dispose() { log.push('audio.dispose'); },
   };
   const input: InputSource = { attach() { /* not used */ }, sample() { /* not used */ }, detach() { log.push('input.detach'); } };

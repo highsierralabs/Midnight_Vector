@@ -1,6 +1,6 @@
 // Bests and settings over an injected store. Every access is in try/catch, since private modes and blocked storage throw
 // on read as well as on write (Agents.md). Bad data gives defaults and never an exception.
-import { CamMode, type Tier } from '../contracts/index';
+import { CamMode, MusicTrack, type Tier } from '../contracts/index';
 
 export interface StoreLike {
   getItem(key: string): string | null;
@@ -24,11 +24,13 @@ export interface Settings {
   cam: CamMode;
   /** T14: the CRT screen. Absent or not a boolean in a stored object loads true, so a store from before T14 loads with it on, as a new player gets it. */
   crt: boolean;
+  /** Amendment MS: the soundtrack. Absent or unknown in a stored object loads SYNTHWAVE, so a store from before MS loads as it was. `music` is the volume. */
+  track: MusicTrack;
 }
 export interface Bests { score: number; km: number }
 
 export function defaultSettings(): Settings {
-  return { music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true };
+  return { music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE };
 }
 
 function read(store: StoreLike, key: string): unknown {
@@ -73,6 +75,18 @@ export function nextCam(m: CamMode): CamMode {
   return m === CamMode.CHASE ? CamMode.COCKPIT : m === CamMode.COCKPIT ? CamMode.NOSE : CamMode.CHASE;
 }
 
+/** Amendment MS: a soundtrack is stored by name, indexed by MusicTrack, as the camera is. */
+export const TRACK_NAMES = ['synthwave', 'darksynth'] as const;
+
+function track(v: unknown): MusicTrack {
+  return v === TRACK_NAMES[MusicTrack.DARKSYNTH] ? MusicTrack.DARKSYNTH : MusicTrack.SYNTHWAVE;
+}
+
+/** Amendment MS: the CRUISE card's track button steps to the other one. */
+export function nextTrack(t: MusicTrack): MusicTrack {
+  return t === MusicTrack.SYNTHWAVE ? MusicTrack.DARKSYNTH : MusicTrack.SYNTHWAVE;
+}
+
 export function loadSettings(store: StoreLike): Settings {
   const d = defaultSettings();
   const o = read(store, SETTINGS_KEY);
@@ -89,11 +103,12 @@ export function loadSettings(store: StoreLike): Settings {
     hideHud: typeof hideHud === 'boolean' ? hideHud : d.hideHud,
     cam: cam(field(o, 'cam')),
     crt: typeof crt === 'boolean' ? crt : d.crt,
+    track: track(field(o, 'track')),
   };
 }
 
 export function saveSettings(store: StoreLike, s: Readonly<Settings>): void {
-  write(store, SETTINGS_KEY, { music: s.music, sfx: s.sfx, muted: s.muted, quality: s.quality, reduced: s.reduced, hideHud: s.hideHud, cam: CAM_NAMES[s.cam], crt: s.crt });
+  write(store, SETTINGS_KEY, { music: s.music, sfx: s.sfx, muted: s.muted, quality: s.quality, reduced: s.reduced, hideHud: s.hideHud, cam: CAM_NAMES[s.cam], crt: s.crt, track: TRACK_NAMES[s.track] });
 }
 
 function best(v: unknown): number {

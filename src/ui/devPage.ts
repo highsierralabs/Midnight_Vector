@@ -171,6 +171,7 @@ export function installDevPage(deps: DevDeps): void {
       },
       setCamMode(m) { record('setCamMode', [m]); },
       setCrt(on) { record('setCrt', [on]); },
+      setMusicTrack(t) { record('setMusicTrack', [t]); },
     });
     input.attach(stage);
   }

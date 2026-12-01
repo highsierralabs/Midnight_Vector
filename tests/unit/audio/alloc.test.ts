@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createEventBuffer } from '../../../src/core/alloc';
 import { anchorClock, createBeatClock, observe, stepAtOrAfter, timeOfStep } from '../../../src/audio/clock';
 import { createBarPattern, patternFor, type SectorMusic } from '../../../src/audio/composer';
+import { darkPatternFor } from '../../../src/audio/dark';
 import { createSfx, type SfxSink } from '../../../src/audio/sfx';
 
 const CALLS = 3e6;
@@ -17,6 +18,27 @@ function countGc(fn: () => void): Promise<number> {
     po.observe({ entryTypes: ['gc'] });
     fn();
     setTimeout(() => { po.disconnect(); resolve(n); }, 50);
+  });
+}
+
+/**
+ * DS: scavenges only, with the other entries beside them. Allocation in a loop shows as scavenges, kind 1. A row that
+ * runs some seconds into the process also catches V8's idle-time major collection in the 50 ms after its loop: 3e6,
+ * 12e6 and 48e6 calls of darkPatternFor each read one incremental and one major entry, flagged as scheduled on idle,
+ * and no scavenge [O]. That is the process's age, not this function, so the dark row counts scavenges.
+ */
+function countScavenges(fn: () => void): Promise<{ minor: number; other: number }> {
+  return new Promise((resolve) => {
+    const out = { minor: 0, other: 0 };
+    const po = new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) {
+        if ((e as unknown as { detail?: { kind?: number } }).detail?.kind === 1) out.minor += 1;
+        else out.other += 1;
+      }
+    });
+    po.observe({ entryTypes: ['gc'] });
+    fn();
+    setTimeout(() => { po.disconnect(); resolve(out); }, 50);
   });
 }
 
@@ -78,6 +100,31 @@ describe('A7 no allocation', () => {
     });
     console.log(`A7 patternFor: ${n} GC entries over ${CALLS} calls`);
     expect(n).toBeLessThanOrEqual(LIMIT);
+  });
+});
+
+describe('DS-A7 no allocation in the dark score', () => {
+  it('darkPatternFor', async () => {
+    const out = createBarPattern();
+    const sector: SectorMusic = { index: 2.8e12, key: 7, fillNext: false, entered: false };
+    const n = await countScavenges(() => {
+      for (let i = 0; i < CALLS; i++) {
+        sector.fillNext = i % 32 === 31;
+        darkPatternFor(i, sector, 1 + i % 16, out);
+      }
+    });
+    console.log(`DS-A7 darkPatternFor: ${n.minor} scavenges, ${n.other} other GC entries, over ${CALLS} calls`);
+    expect(n.minor).toBeLessThanOrEqual(LIMIT);
+  });
+
+  it('negative control: the scavenge counter sees an allocating loop', async () => {
+    const keep: { keep?: unknown } = {};
+    const n = await countScavenges(() => {
+      for (let i = 0; i < CALLS; i++) keep.keep = { a: i, b: [i, i + 1] };
+    });
+    console.log(`DS-A7 control: ${n.minor} scavenges, ${n.other} other GC entries`);
+    expect(keep.keep).toBeDefined();
+    expect(n.minor).toBeGreaterThan(LIMIT);
   });
 });
 

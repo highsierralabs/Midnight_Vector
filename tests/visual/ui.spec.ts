@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type CDPSession, type Page, type TestInfo } from 'playwright/test';
-import { Ev, SimMode, type HarnessApi } from '../../src/contracts/index';
+import { Ev, MusicTrack, SimMode, type HarnessApi } from '../../src/contracts/index';
 import { AUTOPILOT_TAG } from '../../src/ui/copy';
 import type { DevCall, StateName } from '../../src/ui/devPage';
 import { expect, saveShot, test } from '../support/pw';
@@ -1748,7 +1748,9 @@ test.describe('a11y:', () => {
     const dialog = page.getByRole('dialog', { name: 'Cruise' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'RESUME' })).toBeVisible();
-    await expect(page.getByLabel('MUSIC')).toBeVisible();
+    // Amendment MS: the title's MUSIC row is a group of that name too, so the card's slider is asked for by its role.
+    await expect(dialog.getByRole('slider', { name: 'MUSIC' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Track: synthwave. Press for the next track.' })).toBeVisible();
     await expect(page.getByLabel('SFX')).toBeVisible();
     await expect(page.getByLabel('MUTE', { exact: true })).toBeVisible();
     await expect(page.getByLabel('REDUCED MOTION')).toBeVisible();
@@ -1783,6 +1785,7 @@ test.describe('a11y:', () => {
         - paragraph: There is no true pause. Rules are frozen and hazards ghosted, and the world keeps moving behind this menu.
         - text: MUSIC
         - slider "MUSIC"
+        - 'button "Track: synthwave. Press for the next track."': SYNTHWAVE
         - text: SFX
         - slider "SFX"
         - checkbox "MUTE"
@@ -1833,21 +1836,13 @@ test.describe('a11y:', () => {
     const seen: (string | null)[] = [];
     // E2 (amendment FH): FULLSCREEN and HIDE HUD come between the radios and REDUCED MOTION, which is still last.
     // Amendment VW (T13): the camera button follows MUTE, on its row. Amendment CR (T14): the CRT box sits between them.
-    for (let i = 0; i < 10; i++) {
+    // Amendment MS: the track button follows the MUSIC slider, on its row.
+    for (let i = 0; i < 11; i++) {
       await page.keyboard.press('Tab');
       expect(await page.evaluate(() => document.querySelector('[data-mv="cruise"]')!.contains(document.activeElement))).toBe(true);
       seen.push(await active());
     }
-    expect(seen[0]).toBe('music');
-    expect(seen[1]).toBe('sfx');
-    expect(seen[2]).toBe('mute-toggle');
-    expect(seen[3]).toBe('crt');
-    expect(seen[4]).toBe('camera');
-    expect(seen[5]).toBe('INPUT');
-    expect(seen[6]).toBe('fullscreen');
-    expect(seen[7]).toBe('hide-hud');
-    expect(seen[8]).toBe('reduced');
-    expect(seen[9]).toBe('resume');
+    expect(seen).toEqual(['music', 'track', 'sfx', 'mute-toggle', 'crt', 'camera', 'INPUT', 'fullscreen', 'hide-hud', 'reduced', 'resume']);
     await page.keyboard.press('Shift+Tab');
     expect(await active()).toBe('reduced');
     await page.keyboard.press('Tab');
@@ -1862,7 +1857,14 @@ test.describe('a11y:', () => {
     expect(await music.inputValue()).not.toBe(was);
     expect((await callNames(page, 'setVolume')).length).toBe(before + 1);
 
-    // Amendment CR (T14): the CRT box by Space, three stops on from the slider; it sends setCrt and Space again sends it back.
+    // Amendment MS: the track button by Enter, one stop on from the slider; it sends setMusicTrack, and again sends it back.
+    await page.keyboard.press('Tab');
+    expect(await active()).toBe('track');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    expect((await callNames(page, 'setMusicTrack')).map((c) => c.args[0])).toEqual([MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH, MusicTrack.SYNTHWAVE]);
+
+    // Amendment CR (T14): the CRT box by Space, three stops on from the track button; it sends setCrt and Space again sends it back.
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
@@ -2233,6 +2235,8 @@ async function measureContrast(page: Page, selectors: readonly string[]): Promis
 const TITLE_TEXT = [
   '.mv-tagline', '[data-mv="best"]', '.mv-legend.mv-if-fine', '.mv-launch > .mv-launch-label',
   '.mv-setup-label', '[data-mv="pov-cockpit"]', '[data-mv="pov-chase"]', '[data-mv="hud-off"]', '[data-mv="fs-on"]',
+  // Amendment MS: the new row's label, its chosen button and its other one.
+  '#mv-setup-music-label', '[data-mv="music-synthwave"]', '[data-mv="music-darksynth"]',
 ];
 /** On a screen under 480 px high the tagline is not shown (ui.css), so it is not text to measure there. */
 const TITLE_TEXT_SHORT = TITLE_TEXT.filter((s) => s !== '.mv-tagline');
@@ -2736,13 +2740,16 @@ test.describe('storage:', () => {
     await page.locator('[data-mv="reduced"]').check();
     // E3 (amendment FH): HIDE HUD is stored with the others, so this row is also a browser catcher of f12.
     await page.locator('[data-mv="hide-hud"]').check();
-    expect((await stored(page)).settings).toEqual({ music: 0.25, sfx: 0.4, muted: true, quality: 2, reduced: true, hideHud: true, cam: 'chase', crt: true });
+    expect((await stored(page)).settings).toEqual({ music: 0.25, sfx: 0.4, muted: true, quality: 2, reduced: true, hideHud: true, cam: 'chase', crt: true, track: 'synthwave' });
     // Amendment VW (T13): the camera button steps to the next camera, and the camera is stored by name with the others.
     await page.locator('[data-mv="camera"]').click();
-    expect((await stored(page)).settings).toEqual({ music: 0.25, sfx: 0.4, muted: true, quality: 2, reduced: true, hideHud: true, cam: 'cockpit', crt: true });
+    expect((await stored(page)).settings).toEqual({ music: 0.25, sfx: 0.4, muted: true, quality: 2, reduced: true, hideHud: true, cam: 'cockpit', crt: true, track: 'synthwave' });
     // Amendment CR (T14): the CRT box is on for a new player, and clearing it is stored with the others.
     await page.locator('[data-mv="crt"]').uncheck();
-    expect((await stored(page)).settings).toEqual({ music: 0.25, sfx: 0.4, muted: true, quality: 2, reduced: true, hideHud: true, cam: 'cockpit', crt: false });
+    expect((await stored(page)).settings).toEqual({ music: 0.25, sfx: 0.4, muted: true, quality: 2, reduced: true, hideHud: true, cam: 'cockpit', crt: false, track: 'synthwave' });
+    // Amendment MS: the track button steps to the other soundtrack, stored by name with the others; the volume keeps its key.
+    await page.locator('[data-mv="track"]').click();
+    expect((await stored(page)).settings).toEqual({ music: 0.25, sfx: 0.4, muted: true, quality: 2, reduced: true, hideHud: true, cam: 'cockpit', crt: false, track: 'darksynth' });
 
     await page.evaluate(() => { window.__ui!.state('play'); });
     await risingFrames(page, 0, 12);
@@ -2757,6 +2764,7 @@ test.describe('storage:', () => {
     expect(calls.find((c) => c.name === 'setReducedMotion')!.args).toEqual([true]);
     expect(calls.find((c) => c.name === 'setCamMode')!.args).toEqual([1]);
     expect(calls.find((c) => c.name === 'setCrt')!.args).toEqual([false]);
+    expect(calls.find((c) => c.name === 'setMusicTrack')!.args).toEqual([MusicTrack.DARKSYNTH]);
     await expect(page.locator('[data-mv="best"]')).toContainText(String(bests.score).padStart(8, '0'));
 
     await page.evaluate(() => { window.__ui!.state('cruise'); });
@@ -2768,6 +2776,8 @@ test.describe('storage:', () => {
     await expect(page.locator('[data-mv="crt"]')).not.toBeChecked();
     await expect(page.locator('[data-mv="camera"]')).toContainText('COCKPIT');
     await expect(page.locator('[data-mv="camera"]')).toHaveAccessibleName('Camera: cockpit. Press for the next camera.');
+    await expect(page.locator('[data-mv="track"]')).toHaveText('DARKSYNTH');
+    await expect(page.locator('[data-mv="track"]')).toHaveAccessibleName('Track: darksynth. Press for the next track.');
   });
 
   test('bests flush on pagehide', async ({ page }) => {
@@ -3314,7 +3324,7 @@ test.describe('fullscreen: desktop', () => {
     await expect(box).toBeVisible();
     await expect(box).not.toBeChecked();
     expect(await page.evaluate(() => document.querySelector('.mv-toggles > label:first-child input')?.getAttribute('data-mv') ?? null)).toBe('fullscreen');
-    expect(await tabCycle(page, 10)).toEqual(['music', 'sfx', 'mute-toggle', 'crt', 'camera', 'INPUT', 'fullscreen', 'hide-hud', 'reduced', 'resume']);
+    expect(await tabCycle(page, 11)).toEqual(['music', 'track', 'sfx', 'mute-toggle', 'crt', 'camera', 'INPUT', 'fullscreen', 'hide-hud', 'reduced', 'resume']);
   });
 
   test('(2) a mouse click on its label enters and ticks, a second leaves and unticks, and neither toggles the run', async ({ page }) => {
@@ -3330,7 +3340,7 @@ test.describe('fullscreen: desktop', () => {
   test('(3) Tab to it and Space enters and ticks; Space again leaves and unticks', async ({ page }) => {
     await page.addInitScript(installFsCounter);
     await page.goto(url({ state: 'cruise' }));
-    expect((await tabCycle(page, 7))[6]).toBe('fullscreen');
+    expect((await tabCycle(page, 8))[7]).toBe('fullscreen');
     await fsAction(page, () => page.keyboard.press('Space'));
     expect(await fsRead(page)).toMatchObject({ std: 'HTML', box: true });
     await fsAction(page, () => page.keyboard.press('Space'));
@@ -3410,7 +3420,7 @@ test.describe('fullscreen: desktop', () => {
       });
       expect(label, name).toEqual({ w: 0, h: 0, display: 'none', hidden: true });
       await expect(p.getByRole('checkbox', { name: 'FULLSCREEN' })).toHaveCount(0);
-      expect(await tabCycle(p, 9), name).toEqual(['music', 'sfx', 'mute-toggle', 'crt', 'camera', 'INPUT', 'hide-hud', 'reduced', 'resume']);
+      expect(await tabCycle(p, 10), name).toEqual(['music', 'track', 'sfx', 'mute-toggle', 'crt', 'camera', 'INPUT', 'hide-hud', 'reduced', 'resume']);
       if (p !== page) {
         const api = await p.evaluate(() => {
           const d = document as Document & Record<string, unknown>;
@@ -4287,7 +4297,7 @@ for (const v of FH_REVIEW) {
 
       if (v.focus) {
         await page.goto(url({ state: 'cruise' }));
-        expect((await tabCycle(page, 7))[6]).toBe('fullscreen');
+        expect((await tabCycle(page, 8))[7]).toBe('fullscreen');
         await freeze(page);
         await saveCssShot(page, info, `fh-focus-fullscreen-${tag}`);
       }
@@ -4307,7 +4317,8 @@ const storedHide = (page: Page): Promise<unknown> => storedSetting(page, 'hideHu
 const activeHook = (page: Page): Promise<string | null> =>
   page.evaluate(() => document.activeElement?.getAttribute('data-mv') ?? null);
 
-interface SetupButton { hook: string; text: string; pressed: string | null; x: number; y: number; w: number; h: number }
+/** tx and tw: where the button's word is drawn, by Range, so a word wider than its button still measures (amendment MS). */
+interface SetupButton { hook: string; text: string; pressed: string | null; x: number; y: number; w: number; h: number; tx: number; tw: number }
 interface SetupRead {
   /** The label of every start button on the title. */
   launches: string[];
@@ -4332,9 +4343,12 @@ async function readSetup(page: Page): Promise<SetupRead> {
       overflowY: title.scrollHeight - title.clientHeight,
       groups: Array.from(title.querySelectorAll('[role="group"]')).filter((g) => g.getClientRects().length > 0).map((g) => ({
         name: document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent ?? '',
-        buttons: Array.from(g.querySelectorAll('button'), (b) => ({
-          hook: b.getAttribute('data-mv') ?? '', text: b.textContent ?? '', pressed: b.getAttribute('aria-pressed'), ...box(b),
-        })),
+        buttons: Array.from(g.querySelectorAll('button'), (b) => {
+          const range = document.createRange();
+          range.selectNodeContents(b);
+          const t = range.getBoundingClientRect();
+          return { hook: b.getAttribute('data-mv') ?? '', text: b.textContent ?? '', pressed: b.getAttribute('aria-pressed'), ...box(b), tx: t.left, tw: t.width };
+        }),
       })),
     };
   });
@@ -4343,7 +4357,7 @@ async function readSetup(page: Page): Promise<SetupRead> {
 /** The pressed button of each row shown, in row order. */
 const pressedOf = (r: SetupRead): string[] => r.groups.flatMap((g) => g.buttons.filter((b) => b.pressed === 'true').map((b) => b.hook));
 
-const ALL_ROWS = ['POV:CHASE/COCKPIT/NOSE', 'HUD:ON/OFF', 'SCREEN:CLEAN/CRT', 'FULL SCREEN:OFF/ON'] as const;
+const ALL_ROWS = ['POV:CHASE/COCKPIT/NOSE', 'HUD:ON/OFF', 'SCREEN:CLEAN/CRT', 'MUSIC:SYNTHWAVE/DARKSYNTH', 'FULL SCREEN:OFF/ON'] as const;
 
 /** SS-A1: one LAUNCH, the rows, every button inside the viewport at the target size, none on another, nothing scrolling. */
 function setupProblems(r: SetupRead, vw: number, vh: number, minTarget: number, rows: readonly string[] = ALL_ROWS): string[] {
@@ -4368,6 +4382,10 @@ function setupProblems(r: SetupRead, vw: number, vh: number, minTarget: number, 
   for (const g of r.groups) {
     const on = g.buttons.filter((b) => b.pressed === 'true').length;
     if (on !== 1) p.push(`${g.name} has ${on} pressed`);
+    // Amendment MS: a line of three is narrow, and nowrap lets a word run out of its button onto the next one.
+    for (const b of g.buttons) {
+      if (b.tx < b.x + 1 || b.tx + b.tw > b.x + b.w - 1) p.push(`${b.hook}: its word is ${b.tw.toFixed(1)} px in a button of ${b.w.toFixed(1)}`);
+    }
   }
   return p;
 }
@@ -4376,11 +4394,11 @@ const inside = (at: { x: number; y: number }, r: { x: number; y: number; w: numb
   at.x > r.x + 8 && at.x < r.x + r.w - 8 && at.y > r.y + 8 && at.y < r.y + r.h - 8;
 
 test.describe('setup:', () => {
-  test('SS-A1: one LAUNCH and the four option rows, inside the viewport, at 1920x1080 and 1280x720', async ({ page }, info) => {
+  test('SS-A1: one LAUNCH and the five option rows (four before MS), inside the viewport, at 1920x1080 and 1280x720', async ({ page }, info) => {
     await page.goto(url());
     await expect(page.getByRole('button', { name: 'LAUNCH', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'LAUNCH - NO HUD', exact: true })).toHaveCount(0);
-    for (const name of ['POV', 'HUD', 'SCREEN', 'FULL SCREEN']) await expect(page.getByRole('group', { name, exact: true })).toBeVisible();
+    for (const name of ['POV', 'HUD', 'SCREEN', 'MUSIC', 'FULL SCREEN']) await expect(page.getByRole('group', { name, exact: true })).toBeVisible();
     await expect(page.getByRole('group', { name: 'POV', exact: true }).getByRole('button', { name: 'COCKPIT', pressed: false })).toBeVisible();
     await expect(page.getByRole('group', { name: 'POV', exact: true }).getByRole('button', { name: 'CHASE', pressed: true })).toBeVisible();
     expect(setupProblems(await readSetup(page), 1920, 1080, 24)).toEqual([]);
@@ -4408,7 +4426,7 @@ test.describe('setup:', () => {
 
   test('SS-A2: POV chooses the camera, shows it and stores it, C steps it on the title, and the CRUISE card names it', async ({ page }) => {
     await page.goto(url());
-    expect(pressedOf(await readSetup(page))).toEqual(['pov-chase', 'hud-on', 'screen-crt', 'fs-off']);
+    expect(pressedOf(await readSetup(page))).toEqual(['pov-chase', 'hud-on', 'screen-crt', 'music-synthwave', 'fs-off']);
     await clickCentre(page, '[data-mv="pov-cockpit"]');
     expect(pressedOf(await readSetup(page))[0]).toBe('pov-cockpit');
     expect(await storedSetting(page, 'cam')).toBe('cockpit');
@@ -4512,15 +4530,15 @@ test.describe('setup:', () => {
     await page.goto(url());
     await fsAction(page, () => clickCentre(page, '[data-mv="fs-on"]'));
     expect(await fsRead(page)).toMatchObject({ std: 'HTML', box: true, mode: 'demo' });
-    expect(pressedOf(await readSetup(page))[3]).toBe('fs-on');
+    expect(pressedOf(await readSetup(page))[4]).toBe('fs-on');
     expect(await callNames(page, 'launch')).toEqual([]);
     // Left by the page itself, standing in for Esc or the browser: the row follows.
     await fsAction(page, () => page.evaluate(() => document.exitFullscreen()));
-    expect(pressedOf(await readSetup(page))[3]).toBe('fs-off');
+    expect(pressedOf(await readSetup(page))[4]).toBe('fs-off');
     await fsAction(page, () => clickCentre(page, '[data-mv="fs-on"]'));
     await fsAction(page, () => clickCentre(page, '[data-mv="fs-off"]'));
     expect(await fsRead(page)).toMatchObject({ std: null, webkit: null, box: false, toggles: 0 });
-    expect(pressedOf(await readSetup(page))[3]).toBe('fs-off');
+    expect(pressedOf(await readSetup(page))[4]).toBe('fs-off');
   });
 
   test('SS-A5: fullscreen entered on the title carries into the run, and the CRUISE box is ticked', async ({ page }) => {
@@ -4535,18 +4553,20 @@ test.describe('setup:', () => {
   });
 
   for (const [name, script] of [['no element fullscreen', removeAllFullscreen], ['fullscreen not enabled', disableFullscreenFlags]] as const) {
-    test(`SS-A5: with ${name} the FULL SCREEN row is not there, and the other three still fit`, async ({ page }) => {
+    test(`SS-A5: with ${name} the FULL SCREEN row is not there, and the other four still fit`, async ({ page }) => {
       await page.addInitScript(script);
       await page.goto(url());
       await expect(page.locator('[data-mv="setup-fullscreen"]')).toBeHidden();
-      expect(setupProblems(await readSetup(page), 1920, 1080, 24, ALL_ROWS.slice(0, 3))).toEqual([]);
-      // The arrows step over the row that is not there.
+      expect(setupProblems(await readSetup(page), 1920, 1080, 24, ALL_ROWS.slice(0, 4))).toEqual([]);
+      // The arrows step over the row that is not there. Amendment MS: MUSIC is then alone on the second line.
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
-      expect(await activeHook(page)).toBe('screen-clean');
+      expect(await activeHook(page)).toBe('music-synthwave');
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowRight');
-      expect(await activeHook(page), 'no FULL SCREEN button to the right of CRT').toBe('screen-crt');
+      expect(await activeHook(page), 'no FULL SCREEN button to the right of DARKSYNTH').toBe('music-darksynth');
+      await page.keyboard.press('ArrowDown');
+      expect(await activeHook(page), 'and none below it').toBe('music-darksynth');
     });
   }
 
@@ -4569,7 +4589,7 @@ test.describe('setup:', () => {
     expect(launches[0]!.audio).toBe('running');
   });
 
-  test('SS-A8: the arrows walk LAUNCH and the options as they are drawn, two rows side by side', async ({ page }) => {
+  test('SS-A8: the arrows walk LAUNCH and the options as they are drawn, three rows over two (two by two before MS)', async ({ page }) => {
     await page.goto(url());
     const walk = async (keys: readonly string[]): Promise<(string | null)[]> => {
       const seen: (string | null)[] = [];
@@ -4580,9 +4600,12 @@ test.describe('setup:', () => {
       return seen;
     };
     expect(await walk(['ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowUp']))
-      .toEqual(['pov-chase', 'pov-cockpit', 'pov-nose', 'hud-on', 'fs-off', 'screen-crt', 'screen-clean', 'pov-chase', 'launch', 'launch']);
+      .toEqual(['pov-chase', 'pov-cockpit', 'pov-nose', 'hud-on', 'music-darksynth', 'music-synthwave', 'music-synthwave', 'pov-cockpit', 'launch', 'launch']);
+    // Along the first line to its end, down to FULL SCREEN, back along the second line, and up.
+    expect(await walk(['ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowUp']))
+      .toEqual(['pov-chase', 'pov-cockpit', 'pov-nose', 'hud-on', 'hud-off', 'screen-clean', 'screen-crt', 'screen-crt', 'fs-on', 'fs-on', 'fs-off', 'music-darksynth', 'pov-nose']);
     // An arrow moves the focus and nothing else.
-    expect(pressedOf(await readSetup(page))).toEqual(['pov-chase', 'hud-on', 'screen-crt', 'fs-off']);
+    expect(pressedOf(await readSetup(page))).toEqual(['pov-chase', 'hud-on', 'screen-crt', 'music-synthwave', 'fs-off']);
     expect(await callNames(page, 'launch')).toEqual([]);
     // The focus ring shows on the button an arrow reached.
     await page.keyboard.press('ArrowDown');
@@ -4593,18 +4616,18 @@ test.describe('setup:', () => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto(url());
     const seen: (string | null)[] = [];
-    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp']) {
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp']) {
       await page.keyboard.press(k);
       seen.push(await activeHook(page));
     }
-    expect(seen).toEqual(['pov-chase', 'hud-on', 'screen-clean', 'fs-off', 'fs-off', 'fs-on', 'screen-crt']);
+    expect(seen).toEqual(['pov-chase', 'hud-on', 'screen-clean', 'music-synthwave', 'fs-off', 'fs-off', 'fs-on', 'music-darksynth']);
     await page.evaluate(() => { document.querySelector<HTMLElement>('[data-mv="launch"]')!.focus(); });
     const tabs: (string | null)[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 11; i++) {
       await page.keyboard.press('Tab');
       tabs.push(await activeHook(page));
     }
-    expect(tabs).toEqual(['pov-chase', 'pov-cockpit', 'pov-nose', 'hud-on', 'hud-off', 'screen-clean', 'screen-crt', 'fs-off', 'fs-on']);
+    expect(tabs).toEqual(['pov-chase', 'pov-cockpit', 'pov-nose', 'hud-on', 'hud-off', 'screen-clean', 'screen-crt', 'music-synthwave', 'music-darksynth', 'fs-off', 'fs-on']);
   });
 
   test('the option rows work while the host reports loading, and LAUNCH still waits', async ({ page }) => {
@@ -4673,6 +4696,338 @@ test.describe('setup: touch', () => {
     await expect(page.locator('[data-mv="title"]')).toHaveAttribute('data-attract', '0');
     await page.touchscreen.tap(b.x + b.w / 2, b.y + b.h / 2);
     expect(pressedOf(await readSetup(page))[0]).toBe('pov-cockpit');
+  });
+});
+
+// ---- Amendment MS: the MUSIC row and the CRUISE card's track button (plan section 7, MS-A1 to MS-A9) ----
+
+const SETTINGS_DARK = '{"music":0.8,"sfx":0.8,"muted":false,"quality":"auto","reduced":null,"hideHud":false,"cam":"chase","crt":true,"track":"darksynth"}';
+/** Where MUSIC is among the rows shown, for pressedOf. */
+const MUSIC_ROW = 3;
+
+/** Every soundtrack the UI has sent, mount's first. */
+const trackCalls = async (page: Page): Promise<unknown[]> => (await callNames(page, 'setMusicTrack')).map((c) => c.args[0]);
+
+/** The CRUISE card's track button: what it shows, and what a screen reader hears. */
+const trackButton = (page: Page): Promise<{ text: string | null; name: string | null }> => page.evaluate(() => {
+  const b = document.querySelector('[data-mv="track"]')!;
+  return { text: b.textContent, name: b.getAttribute('aria-label') };
+});
+
+/** A DEMO frame, so the title is drawn again, as after a run ends. */
+async function backToTitle(page: Page): Promise<void> {
+  await page.evaluate((DEMO) => {
+    const dev = window.__ui!;
+    dev.frame(dev.clock() + 0.5, { sim: { mode: DEMO as never, autopilot: true } });
+  }, SimMode.DEMO);
+  await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'demo');
+}
+
+async function openCruise(page: Page): Promise<void> {
+  await clickCentre(page, '[data-mv="launch"]');
+  await step(page, 2);
+  await page.keyboard.press('Escape');
+  await step(page, 2);
+  await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'cruise');
+}
+
+test.describe('music:', () => {
+  test('MS-A1: MUSIC is the fourth row, SYNTHWAVE and DARKSYNTH with SYNTHWAVE pressed, and mount sends the first soundtrack', async ({ page }, info) => {
+    await page.goto(url());
+    const group = page.getByRole('group', { name: 'MUSIC', exact: true });
+    await expect(group).toBeVisible();
+    await expect(group.getByRole('button', { name: 'SYNTHWAVE', exact: true, pressed: true })).toBeVisible();
+    await expect(group.getByRole('button', { name: 'DARKSYNTH', exact: true, pressed: false })).toBeVisible();
+    const r = await readSetup(page);
+    expect(r.groups.map((g) => g.name)).toEqual(['POV', 'HUD', 'SCREEN', 'MUSIC', 'FULL SCREEN']);
+    expect(r.groups[MUSIC_ROW]!.buttons.map((b) => b.hook)).toEqual(['music-synthwave', 'music-darksynth']);
+    expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE]);
+    // Nothing is written until something is chosen.
+    expect((await stored(page)).settings).toBeNull();
+    await saveShot(page, info, 'ms-title');
+  });
+
+  test('MS-A2: DARKSYNTH is chosen by a press, shown, stored by name and sent once; the pressed button again sends nothing', async ({ page }) => {
+    await page.goto(url());
+    await clickCentre(page, '[data-mv="music-darksynth"]');
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW]).toBe('music-darksynth');
+    expect(await storedSetting(page, 'track')).toBe('darksynth');
+    expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH]);
+    await clickCentre(page, '[data-mv="music-darksynth"]');
+    expect((await trackCalls(page)).length).toBe(2);
+    await clickCentre(page, '[data-mv="music-synthwave"]');
+    expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH, MusicTrack.SYNTHWAVE]);
+    expect(await storedSetting(page, 'track')).toBe('synthwave');
+    // A choice is not a launch, and it moves no other row.
+    expect(await callNames(page, 'launch')).toEqual([]);
+    expect(pressedOf(await readSetup(page))).toEqual(['pov-chase', 'hud-on', 'screen-crt', 'music-synthwave', 'fs-off']);
+    // The volume is a different setting under a different key.
+    expect(await storedSetting(page, 'music')).toBe(0.8);
+  });
+
+  test('MS-A3: one setting in two places: the CRUISE card names the title\'s choice, and its button\'s change shows on the title', async ({ page }, info) => {
+    await page.goto(url());
+    await clickCentre(page, '[data-mv="music-darksynth"]');
+    await openCruise(page);
+    expect(await trackButton(page)).toEqual({ text: 'DARKSYNTH', name: 'Track: darksynth. Press for the next track.' });
+    await expect(page.getByRole('dialog', { name: 'Cruise' }).getByRole('button', { name: 'Track: darksynth. Press for the next track.' })).toBeVisible();
+    await saveShot(page, info, 'ms-cruise');
+    const pauses = (await callNames(page, 'togglePause')).length;
+    await clickCentre(page, '[data-mv="track"]');
+    expect(await trackButton(page)).toEqual({ text: 'SYNTHWAVE', name: 'Track: synthwave. Press for the next track.' });
+    expect(await storedSetting(page, 'track')).toBe('synthwave');
+    await clickCentre(page, '[data-mv="track"]');
+    expect((await trackButton(page)).text).toBe('DARKSYNTH');
+    await clickCentre(page, '[data-mv="track"]');
+    expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH, MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH, MusicTrack.SYNTHWAVE]);
+    // The button changes the soundtrack and nothing else: the run stays parked, and the volume is where it was.
+    await step(page, 2);
+    await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'cruise');
+    expect((await callNames(page, 'togglePause')).length).toBe(pauses);
+    expect(await storedSetting(page, 'music')).toBe(0.8);
+    await clickCentre(page, '[data-mv="track"]');
+    await backToTitle(page);
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW], 'the title shows what the card chose').toBe('music-darksynth');
+    expect(await storedSetting(page, 'track')).toBe('darksynth');
+  });
+
+  test('MS-A4: a stored darksynth shows on the title and on the card, mount sends it, and loading writes nothing', async ({ page }) => {
+    await seedSettings(page, SETTINGS_DARK);
+    await page.goto(url());
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW]).toBe('music-darksynth');
+    expect(await trackCalls(page)).toEqual([MusicTrack.DARKSYNTH]);
+    expect(JSON.stringify((await stored(page)).settings), 'the seeded object, untouched').toBe(SETTINGS_DARK);
+    await openCruise(page);
+    expect((await trackButton(page)).text).toBe('DARKSYNTH');
+    await page.reload();
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW], 'after a reload').toBe('music-darksynth');
+  });
+
+  for (const [name, json] of [
+    ['a store from before MS', SETTINGS_SHOWN], ['an unknown name', '{"track":"vaporwave"}'], ['a number', '{"track":1}'], ['the volume\'s key holding a name', '{"music":"darksynth"}'],
+  ] as const) {
+    test(`MS-A4: ${name} loads SYNTHWAVE`, async ({ page }) => {
+      await seedSettings(page, json);
+      await page.goto(url());
+      expect(pressedOf(await readSetup(page))[MUSIC_ROW]).toBe('music-synthwave');
+      expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE]);
+      await page.goto(url({ state: 'cruise' }));
+      expect((await trackButton(page)).text).toBe('SYNTHWAVE');
+    });
+  }
+
+  test('MS-A5: the keyboard alone: Tab reaches both MUSIC buttons after SCREEN, Enter and Space choose and launch nothing', async ({ page }) => {
+    await page.goto(url());
+    const tabs: (string | null)[] = [];
+    for (let i = 0; i < 11; i++) {
+      await page.keyboard.press('Tab');
+      tabs.push(await activeHook(page));
+    }
+    expect(tabs).toEqual(['pov-chase', 'pov-cockpit', 'pov-nose', 'hud-on', 'hud-off', 'screen-clean', 'screen-crt', 'music-synthwave', 'music-darksynth', 'fs-off', 'fs-on']);
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    expect(await activeHook(page)).toBe('music-darksynth');
+    await page.keyboard.press('Enter');
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW]).toBe('music-darksynth');
+    await page.keyboard.press('ArrowLeft');
+    expect(await activeHook(page)).toBe('music-synthwave');
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW], 'an arrow moves the focus and chooses nothing').toBe('music-darksynth');
+    await page.keyboard.press('Space');
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW]).toBe('music-synthwave');
+    expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH, MusicTrack.SYNTHWAVE]);
+    expect(await callNames(page, 'launch')).toEqual([]);
+  });
+
+  test('MS-A5: on the CRUISE card the track button is the stop after the MUSIC slider, and Enter and Space step it', async ({ page }) => {
+    await page.goto(url({ state: 'cruise' }));
+    expect(await tabCycle(page, 3)).toEqual(['music', 'track', 'sfx']);
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    expect((await trackButton(page)).text).toBe('DARKSYNTH');
+    await page.keyboard.press('Space');
+    expect((await trackButton(page)).text).toBe('SYNTHWAVE');
+    expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH, MusicTrack.SYNTHWAVE]);
+    // The slider's own keys stay the slider's: an arrow on the button moves no volume.
+    const volumes = (await callNames(page, 'setVolume')).length;
+    await page.keyboard.press('ArrowLeft');
+    expect((await callNames(page, 'setVolume')).length).toBe(volumes);
+    await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'cruise');
+  });
+
+  test('MS-A6: the rows are drawn three over two, both lines the full width of the block, and LAUNCH is where it was before MS', async ({ page }) => {
+    await page.goto(url());
+    const row = (id: string): Promise<{ x: number; y: number; w: number; h: number }> => rectOf(page, `[data-mv="setup-${id}"]`);
+    const [block, pov, hud, screen, music, fs] = [await rectOf(page, '[data-mv="setup"]'), await row('pov'), await row('hud'), await row('screen'), await row('music'), await row('fullscreen')];
+    const near = (a: number, b: number): boolean => Math.abs(a - b) < 1;
+    expect(near(pov.y, hud.y) && near(hud.y, screen.y), 'POV, HUD and SCREEN on one line').toBe(true);
+    expect(near(music.y, fs.y) && music.y > pov.y + pov.h, 'MUSIC and FULL SCREEN on the line below').toBe(true);
+    expect(pov.x < hud.x && hud.x < screen.x && music.x < fs.x).toBe(true);
+    expect(near(pov.x, block.x) && near(screen.x + screen.w, block.x + block.w), 'the first line fills the block').toBe(true);
+    expect(near(music.x, block.x) && near(fs.x + fs.w, block.x + block.w) && near(music.w, fs.w), 'the second line fills it in two halves').toBe(true);
+    expect(pov.w, 'POV, with three buttons, is the wide row of its line').toBeGreaterThan(hud.w * 1.2);
+    expect(near(hud.w, screen.w)).toBe(true);
+    // 800, 834, 320 by 72 before the amendment [O: test-results/MS/before]. The gesture rows press (960, 870).
+    const launch = (await readSetup(page)).launch;
+    expect([launch.x, launch.y, launch.w, launch.h].map(Math.round)).toEqual([800, 834, 320, 72]);
+  });
+
+  test('MS-A6: with no element fullscreen MUSIC is alone on its line, at half the width and in the middle', async ({ page }) => {
+    await page.addInitScript(removeAllFullscreen);
+    await page.goto(url());
+    await expect(page.locator('[data-mv="setup-fullscreen"]')).toBeHidden();
+    const block = await rectOf(page, '[data-mv="setup"]');
+    const music = await rectOf(page, '[data-mv="setup-music"]');
+    expect(Math.abs(music.x + music.w / 2 - (block.x + block.w / 2))).toBeLessThan(1);
+    expect(music.w).toBeLessThan(block.w / 2);
+    expect(music.w).toBeGreaterThan(block.w * 0.45);
+    await clickCentre(page, '[data-mv="music-darksynth"]');
+    expect(pressedOf(await readSetup(page))).toEqual(['pov-chase', 'hud-on', 'screen-crt', 'music-darksynth']);
+  });
+
+  // 561 to 660 px wide stacks each label over its buttons; 560 and under is one column.
+  for (const v of [
+    { width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 3440, height: 1440 }, { width: 1000, height: 600 }, { width: 700, height: 700 },
+    { width: 661, height: 700 }, { width: 660, height: 700 }, { width: 600, height: 700 }, { width: 561, height: 700 }, { width: 560, height: 700 },
+    { width: 390, height: 844 }, { width: 320, height: 568 },
+  ]) {
+    test(`MS-A7: at ${v.width}x${v.height} every option's word is inside its button, at 24 px or more, with nothing overlapping`, async ({ page }) => {
+      await page.setViewportSize(v);
+      await page.goto(url());
+      expect(setupProblems(await readSetup(page), v.width, v.height, 24)).toEqual([]);
+    });
+  }
+
+  test('control: a word wider than its button is found', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 700 });
+    await page.goto(url());
+    expect(setupProblems(await readSetup(page), 600, 700, 24)).toEqual([]);
+    // The side-by-side label this width had before it was stacked: COCKPIT ran past its button.
+    await page.addStyleTag({ content: '.mv-ui .mv-setup-row { grid-template-columns: 4.8em minmax(0, 1fr) !important; }' });
+    const p = setupProblems(await readSetup(page), 600, 700, 24);
+    console.log(`MUSIC control: ${p.join('; ')}`);
+    expect(p.some((s) => s.startsWith('pov-cockpit: its word'))).toBe(true);
+  });
+
+  test('MS-A8: the track button shares the MUSIC row, the slider keeps 120 px or more, and the card is no taller for it', async ({ page }) => {
+    for (const v of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(v);
+      await page.goto(url({ state: 'cruise' }));
+      const slider = await rectOf(page, '[data-mv="music"]');
+      const sfx = await rectOf(page, '[data-mv="sfx"]');
+      const track = await rectOf(page, '[data-mv="track"]');
+      const where = `${v.width}x${v.height}`;
+      expect(slider.w, where).toBeGreaterThanOrEqual(120);
+      expect(track.x, where).toBeGreaterThanOrEqual(slider.x + slider.w);
+      expect(Math.abs(track.x + track.w - (sfx.x + sfx.w)), `${where}: the button ends where the SFX slider ends`).toBeLessThan(1);
+      expect(track.y + track.h / 2, where).toBeGreaterThan(slider.y);
+      expect(track.y + track.h / 2, where).toBeLessThan(slider.y + slider.h);
+      expect(Math.min(track.w, track.h), where).toBeGreaterThanOrEqual(24);
+      // With the button taken out of the flow the card keeps its height: the button added no row.
+      const height = (): Promise<number> => page.evaluate(() => document.querySelector('.mv-card')!.scrollHeight);
+      const withButton = await height();
+      await page.addStyleTag({ content: '.mv-ui .mv-track { display: none !important; }' });
+      expect(await height(), where).toBe(withButton);
+      const word = await page.evaluate(() => {
+        const b = document.querySelector<HTMLElement>('[data-mv="track"]')!;
+        return { scroll: b.scrollWidth, client: b.clientWidth };
+      });
+      expect(word.scroll, where).toBeLessThanOrEqual(word.client);
+    }
+  });
+
+  test('MS-A8: in a 300 px window the slider gives way to the button, and nothing runs past the card', async ({ page }) => {
+    // A range input is 129 px wide unless told otherwise. Beside the button that floor is wider than this card's content,
+    // which then ran past the card's padding; at 320 it was 6 px over (plan section 10, MS-S1).
+    await page.setViewportSize({ width: 300, height: 568 });
+    await page.goto(url({ state: 'cruise' }));
+    const past = (): Promise<number> => page.evaluate(() => {
+      const card = document.querySelector('.mv-card')!;
+      const cs = getComputedStyle(card);
+      const inner = card.getBoundingClientRect().right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+      return Math.max(...Array.from(card.querySelectorAll('.mv-card-controls > *'), (el) => el.getBoundingClientRect().right)) - inner;
+    });
+    const slider = await rectOf(page, '[data-mv="music"]');
+    expect(await past(), 'px past the content box of the card').toBeLessThan(0.5);
+    expect(slider.w).toBeGreaterThanOrEqual(90);
+    expect(slider.w).toBeLessThan(129);
+    // Control: with the slider's default floor back, the controls are wider than the card has room for.
+    await page.addStyleTag({ content: '.mv-ui .mv-trackrow > .mv-row { flex: 1 1 auto !important; width: auto !important; }' });
+    const over = await past();
+    console.log(`MUSIC control, slider floor: the controls run ${over.toFixed(1)} px past the card's content box`);
+    expect(over).toBeGreaterThan(5);
+  });
+});
+
+test.describe('music: touch', () => {
+  test.use(PHONE);
+
+  test('MS-A2: a tap on DARKSYNTH chooses it and launches nothing; a tap on LAUNCH then launches, where it always was', async ({ page }, info) => {
+    await page.goto(url());
+    const r = await readSetup(page);
+    // 322, 204, 200 by 45 before the amendment [O: test-results/MS/before]. The gesture rows tap (422, 226).
+    expect([r.launch.x, r.launch.y, r.launch.w, r.launch.h].map(Math.round)).toEqual([322, 204, 200, 45]);
+    const b = await rectOf(page, '[data-mv="music-darksynth"]');
+    await page.touchscreen.tap(b.x + b.w / 2, b.y + b.h / 2);
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW]).toBe('music-darksynth');
+    expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH]);
+    expect(await callNames(page, 'launch')).toEqual([]);
+    await saveCssShot(page, info, 'ms-title-phone');
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
+    expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
+  });
+
+  for (const v of [{ width: 844, height: 390 }, { width: 932, height: 430 }, { width: 740, height: 360 }, { width: 667, height: 375 }, { width: 568, height: 320 }, { width: 1180, height: 820 }, { width: 820, height: 1180 }]) {
+    test(`MS-A7: ${v.width}x${v.height} with touch: 44 px targets, every word inside its button, nothing scrolling`, async ({ page }) => {
+      await page.setViewportSize(v);
+      await page.goto(url());
+      expect(setupProblems(await readSetup(page), v.width, v.height, 44)).toEqual([]);
+    });
+  }
+
+  for (const v of [{ width: 844, height: 390 }, { width: 932, height: 430 }, { width: 915, height: 412 }, { width: 740, height: 360 }, { width: 667, height: 375 }]) {
+    test(`MS-A8: ${v.width}x${v.height} with touch: the track button is a 44 px target on the MUSIC row and the card does not scroll`, async ({ page }, info) => {
+      await page.setViewportSize(v);
+      await page.goto(url({ state: 'cruise' }));
+      const slider = await rectOf(page, '[data-mv="music"]');
+      const track = await rectOf(page, '[data-mv="track"]');
+      expect(Math.min(track.w, track.h)).toBeGreaterThanOrEqual(44);
+      expect(slider.w).toBeGreaterThanOrEqual(120);
+      expect(track.y + track.h / 2).toBeGreaterThan(slider.y);
+      expect(track.y + track.h / 2).toBeLessThan(slider.y + slider.h);
+      const card = await page.evaluate(() => {
+        const c = document.querySelector('.mv-card')!;
+        return { scroll: c.scrollHeight, client: c.clientHeight };
+      });
+      expect(card.scroll).toBeLessThanOrEqual(card.client);
+      await page.touchscreen.tap(track.x + track.w / 2, track.y + track.h / 2);
+      expect((await trackButton(page)).text).toBe('DARKSYNTH');
+      await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'cruise');
+      if (v.width === 844) await saveCssShot(page, info, 'ms-cruise-phone');
+    });
+  }
+
+  test('MS-A9: as a screensaver the MUSIC buttons take no press, and the next tap after the wake chooses', async ({ page }) => {
+    await page.goto(url({ state: 'title' }));
+    const b = await rectOf(page, '[data-mv="music-darksynth"]');
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-mv="music-darksynth"]')!.focus();
+      const dev = window.__ui!;
+      dev.frame(dev.clock() + 31, { at: { chunk: 1, local: 0 } });
+    });
+    await expect(page.locator('[data-mv="title"]')).toHaveAttribute('data-attract', '1');
+    expect(await activeHook(page), 'the focus left the faded option').toBe('launch');
+    await page.addStyleTag({ content: '.mv-ui * { transition: none !important; }' });
+    await page.touchscreen.tap(b.x + b.w / 2, b.y + b.h / 2);
+    await page.waitForTimeout(100);
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW], 'the waking tap chose nothing').toBe('music-synthwave');
+    expect(await trackCalls(page)).toEqual([MusicTrack.SYNTHWAVE]);
+    await page.evaluate(() => {
+      const dev = window.__ui!;
+      dev.frame(dev.clock() + 0.5, { at: { chunk: 1, local: 0 } });
+    });
+    await expect(page.locator('[data-mv="title"]')).toHaveAttribute('data-attract', '0');
+    await page.touchscreen.tap(b.x + b.w / 2, b.y + b.h / 2);
+    expect(pressedOf(await readSetup(page))[MUSIC_ROW]).toBe('music-darksynth');
   });
 });
 

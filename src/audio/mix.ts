@@ -25,6 +25,15 @@ export const MIX = {
   defaultMusic: 0.8, defaultSfx: 0.8,
 } as const;
 
+/**
+ * DS: the darksynth score's levels and tone, where they differ from MIX. Unheard, as MIX was, and set by the same level,
+ * balance and solo gates. kickRate plays the kit's kick lower and longer; bassDrive is the slope of the bass voice's clip.
+ */
+export const DARK = {
+  kick: 0.6, kickRate: 0.9, snare: 0.36, hat: 0.15, ohat: 0.11,
+  bass: 0.18, bassDrive: 3.2, pad: 0.055, arp: 0.28, lead: 0.07,
+} as const;
+
 /** The duck table of plan M4. index is SimMode. */
 export const MODE_FILTER: readonly number[] = [20000, 20000, 2400, 350];   // DEMO, PLAY, CRUISE, SIGNAL_LOST
 export const MODE_GAIN: readonly number[] = [1, 1, 0.708, 0.5];

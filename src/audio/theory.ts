@@ -7,6 +7,10 @@ export const STEP_S = BEAT_S / 4;          // .15
 export const BAR_S = STEP_S * STEPS_PER_BAR;   // 2.4
 
 export const CHORD = { I: 0, VI: 1, III: 2, VII: 3, IV_MINOR: 4, V: 5, IV: 6, BII: 7 } as const;
+/** DS: the darksynth score's chords, ids 8 to 15 of the same table. Plain triads, close voiced, no added ninths. */
+export const DARK_CHORD = { I: 8, VI: 9, VII: 10, BII: 11, IV_MINOR: 12, V: 13, BV: 14, V_MINOR: 15 } as const;
+/** The first score's chords are ids 0 to 7, and the darksynth score's the rest. */
+export const FIRST_DARK_CHORD = 8;
 
 /** bass and pad are semitones from the tonic. Names in the comments are for A minor. */
 export interface ChordDef { readonly bass: number; readonly pad: readonly [number, number, number, number] }
@@ -19,6 +23,15 @@ export const CHORDS: readonly ChordDef[] = [
   { bass: -5, pad: [-1, 2, 7, 11] },   // V     E/G#      G# B E G#, harmonic minor
   { bass: 5, pad: [-3, 0, 5, 9] },     // IV    D/F#      F# A D F#, Dorian colour
   { bass: 1, pad: [1, 5, 8, 12] },     // bII   Bbmaj7    Bb D F A, Phrygian colour
+  // DS, the darksynth score
+  { bass: 0, pad: [0, 7, 12, 15] },    // i     Am        A E A C
+  { bass: -4, pad: [-4, 8, 12, 15] },  // VI    F         F F A C
+  { bass: -2, pad: [-2, 5, 10, 14] },  // VII   G         G D G B
+  { bass: 1, pad: [1, 8, 13, 17] },    // bII   Bb        Bb F Bb D, Phrygian
+  { bass: 5, pad: [-4, 5, 12, 17] },   // iv    Dm/F      F D A D
+  { bass: -5, pad: [-1, 7, 11, 14] },  // V     E/G#      G# E G# B, harmonic minor
+  { bass: -6, pad: [-2, 6, 10, 13] },  // bV    Eb/G      G Eb G Bb, the tritone
+  { bass: -5, pad: [-2, 7, 10, 14] },  // v     Em/G      G E G B
 ];
 
 /** One chord per bar, indexed by bar % 4. */
@@ -68,6 +81,53 @@ export const PUMP: readonly number[] = [0.62, 0.82, 0.95, 1];
 
 /** Playback rate of a fill's tom, by step - 8. */
 export const TOM_RATES: readonly number[] = [1.5, 1.5, 1.25, 1.25, 1, 1, 0.8, 0.8];
+
+// ---- DS: the darksynth score. Same tempo, bar and form as the first one; its own harmony, riffs and melodies. ----
+
+/** One chord per bar, indexed by bar % 4. Ids into CHORDS. */
+export const DARK_PROGRESSIONS: readonly (readonly [number, number, number, number])[] = [
+  [8, 8, 9, 13],     // D0 Black Sun    i i VI V
+  [8, 11, 8, 10],    // D1 Razor        i bII i VII
+  [8, 14, 9, 13],    // D2 Tritone      i bV VI V
+  [8, 10, 9, 13],    // D3 Descent      i VII VI V
+  [9, 10, 15, 8],    // D4 Cathedral    VI VII v i
+  [8, 12, 11, 13],   // D5 Iron         i iv bII V
+];
+
+/** (A progression, B progression), by sector % 6. */
+export const DARK_SONGS: readonly (readonly [number, number])[] = [[0, 4], [1, 3], [2, 4], [3, 5], [5, 1], [4, 2]];
+
+/** One per dark progression, in MELODIES' form. Written to the same rules, and as unheard. */
+export const DARK_MELODIES: readonly (readonly MelodyNote[])[] = [
+  [[0, 12, 6], [6, 10, 2], [8, 7, 8], [16, 15, 6], [22, 14, 2], [24, 12, 8], [32, 8, 8], [40, 12, 4], [44, 15, 4], [48, 14, 8], [56, 11, 4], [60, 7, 4]],
+  [[0, 7, 4], [4, 8, 2], [6, 7, 2], [8, 3, 8], [16, 5, 4], [20, 8, 4], [24, 13, 8], [32, 12, 4], [36, 13, 2], [38, 12, 2], [40, 7, 8], [48, 10, 8], [56, 14, 4], [60, 17, 4]],
+  [[0, 12, 8], [8, 15, 8], [16, 13, 8], [24, 10, 8], [32, 12, 4], [36, 8, 4], [40, 3, 8], [48, 2, 4], [52, 7, 4], [56, 11, 8]],
+  [[0, 15, 6], [6, 12, 2], [8, 7, 8], [16, 14, 6], [22, 10, 2], [24, 5, 8], [32, 12, 6], [38, 8, 2], [40, 3, 8], [48, 11, 8], [56, 7, 4], [60, 11, 4]],
+  [[0, 8, 8], [8, 12, 8], [16, 10, 8], [24, 14, 8], [32, 14, 12], [44, 10, 4], [48, 12, 8], [56, 7, 8]],
+  [[0, 3, 4], [4, 7, 4], [8, 12, 8], [16, 8, 4], [20, 12, 4], [24, 17, 8], [32, 13, 8], [40, 8, 4], [44, 5, 4], [48, 11, 6], [54, 14, 2], [56, 7, 8]],
+];
+
+/** R root, r ghost root at velocity .7, O root + 12, F root + 7, . rest. */
+export const DARK_BASS_PATTERNS: readonly string[] = [
+  'R.R.R.R.R.R.R.R.',   // DB0 eighth pedal
+  'RRrRRRrRRRrRRROr',   // DB1 chug
+  'RrORrORrRrORrORO',   // DB2 3 + 3 + 2 octave riff
+  'R.RRO.RRR.RRO.FO',   // DB3 gallop
+];
+
+/** Indexes into the pad voicing, -1 rest. */
+export const DARK_ARP_PATTERNS: readonly (readonly number[])[] = [
+  [0, 2, 3, 2, 0, 2, 3, 2, 0, 2, 3, 2, 0, 2, 3, 2],           // DA0 roll
+  [3, 2, 1, 0, 3, 2, 1, 0, 3, 2, 1, 0, 3, 2, 1, 0],           // DA1 down
+  [0, -1, 3, 0, -1, 3, 0, -1, 0, -1, 3, 0, -1, 3, 2, -1],     // DA2 3 + 3 + 2
+  [0, 3, 2, 3, 1, 3, 2, 3, 0, 3, 2, 3, 1, 3, 2, 3],           // DA3 top pedal
+];
+
+/** What a dark melody may touch off the chord: natural minor, the Phrygian second and the leading tone. */
+export const DARK_SCALE: readonly number[] = [0, 1, 2, 3, 5, 7, 8, 10, 11];
+
+/** Seed of the dark bass and arp picks, apart from PICK_SEED so the two scores do not pick alike. */
+export const DARK_PICK_SEED = 1988;
 
 /** Natural minor, as pitch classes above the tonic. */
 export const SCALE: readonly number[] = [0, 2, 3, 5, 7, 8, 10];

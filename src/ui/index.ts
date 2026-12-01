@@ -220,6 +220,7 @@ export const createUi: CreateUi = () => {
       cam(m) { menu.chooseCam(m); },
       hud(hide) { menu.chooseHud(hide); },
       crt(on) { menu.chooseCrt(on); },
+      track(t) { menu.chooseTrack(t); },
       fullscreen(on) { askFullscreen(on); },
     });
     showSetup = () => { title.show(settings); };
@@ -295,6 +296,8 @@ export const createUi: CreateUi = () => {
     cmd.setReducedMotion(reduced);
     cmd.setCamMode(settings.cam);
     cmd.setCrt(settings.crt);
+    // Amendment MS: the stored soundtrack, before any audio exists, so the first bar is already the chosen one.
+    cmd.setMusicTrack(settings.track);
 
     // On a touch screen nobody asked for focus, and the ring only doubled the button's edge (V1-T08). Focus is still
     // there for Enter and a screen reader, and the ring returns as soon as a keyboard moves it.

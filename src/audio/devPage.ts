@@ -1,9 +1,10 @@
 // Dev only: wiring for dev/audio.html. Controls for a human, window.__audio for the browser gates. Never in the bundle.
 // scriptedFrame arrives by injection, because T00's lint forbids src/audio from importing src/testing.
-import { Ev, SimMode, type AudioEngine, type FrameView, type SimState, type Travel } from '../contracts/index';
+import { Ev, MusicTrack, SimMode, type AudioEngine, type FrameView, type SimState, type Travel } from '../contracts/index';
 import * as analysis from './analysis';
 import { anchorClock, createBeatClock, stepAtOrAfter } from './clock';
 import { Layer, chordAt, createBarPattern, ladderMidi, patternFor, type BarPattern, type SectorMusic } from './composer';
+import { darkChordAt, darkPatternFor } from './dark';
 import { TICK_MS, createEngine, type EngineProbe, type ProbedEngine } from './engine';
 import { buildGraph } from './graph';
 import { renderKit } from './kit';
@@ -38,6 +39,8 @@ export interface ShotOptions {
 export interface LiveStats {
   state: string; running: boolean; disposed: boolean; retryArmed: boolean; timerRunning: boolean;
   scheduled: number; late: number; skipped: number; fills: number; sectorChanges: number;
+  /** DS: score changes made while playing, and the MusicTrack in force. */
+  trackChanges: number; activeTrack: number;
   anchors: number; emaMs: number; rawMs: number; compMs: number;
   liveSources: number; peakSources: number; created: number; dropped: number;
   tickCount: number; tickP50: number; tickP99: number; tickMax: number;
@@ -67,7 +70,8 @@ export interface LiveApi {
   readonly engine: AudioEngine;
   probe(): EngineProbe;
   stats(): LiveStats;
-  set(o: { sync?: number; sector?: number; key?: number; mode?: number; speed?: number; reducedMotion?: boolean }): void;
+  /** track goes to engine.setTrack (DS); the rest is the scripted view. */
+  set(o: { sync?: number; sector?: number; key?: number; mode?: number; speed?: number; reducedMotion?: boolean; track?: number }): void;
   emit(kind: Ev, x?: number, value?: number, index?: number): void;
   /** Jumps the scripted clock against the audio clock. */
   jump(seconds: number): void;
@@ -118,15 +122,18 @@ export interface AudioDevApi {
   barS: number;
   stepS: number;
   chordAt: typeof chordAt;
+  darkChordAt: typeof darkChordAt;
+  MusicTrack: typeof MusicTrack;
   ladderMidi: typeof ladderMidi;
   padTonic: typeof padTonic;
   midiToHz: typeof midiToHz;
   chordPcs(chord: number, key: number): number[];
-  firstBass(bar: number, sector: number, key: number, sync: number): number;
-  padPcs(bar: number, sector: number, key: number, sync: number): number[];
+  /** track: a MusicTrack, the first score by default (DS). */
+  firstBass(bar: number, sector: number, key: number, sync: number, track?: number): number;
+  padPcs(bar: number, sector: number, key: number, sync: number, track?: number): number[];
   live: LiveApi;
   /** A fresh pattern of one bar, for A21's per-voice source count. */
-  pattern(bar: number, sector: number, key: number, sync: number): BarPattern;
+  pattern(bar: number, sector: number, key: number, sync: number, track?: number): BarPattern;
   allocProbe(n: number): number;
   presets: readonly string[];
 }
@@ -185,6 +192,13 @@ const PRESETS: Readonly<Record<string, SceneOptions>> = {
   '04-play-with-events': { bar0: 0, bars: 16, sync: 8, sector: 2, key: 2, events: playEvents(16), tailS: 2 },
   '05-top-tier-sector3': { bar0: 0, bars: 24, sync: 16, sector: 3, key: 9, tailS: 2 },
   '06-drums': { bar0: 0, bars: 8, sync: 16, sector: 0, key: 0, layers: [Layer.KICK, Layer.SNARE, Layer.HAT, Layer.OHAT, Layer.TOM, Layer.CRASH, Layer.RISER], tailS: 1 },
+  // DS: the darksynth score, the same scenes where they compare, then a change of score at a bar line.
+  '07-dark-sync-ramp': { bar0: 24, bars: 24, sync: (b) => Math.min(16, 1 + Math.floor((b * 16) / 22)), sector: 0, key: 0, tailS: 2, track: MusicTrack.DARKSYNTH },
+  '08-dark-full-form-sync8': { bar0: 0, bars: 32, sync: 8, sector: 0, key: 0, tailS: 2, track: MusicTrack.DARKSYNTH },
+  '09-dark-sector-change': { bar0: 0, bars: 16, sync: 8, sector: (b) => (b < 6 ? 0 : 1), key: (b) => (b < 6 ? 0 : 7), tailS: 2, track: MusicTrack.DARKSYNTH },
+  '10-dark-play-with-events': { bar0: 0, bars: 16, sync: 8, sector: 2, key: 2, events: playEvents(16), tailS: 2, track: MusicTrack.DARKSYNTH },
+  '11-dark-top-tier-sector3': { bar0: 0, bars: 24, sync: 16, sector: 3, key: 9, tailS: 2, track: MusicTrack.DARKSYNTH },
+  '12-score-change': { bar0: 0, bars: 16, sync: 12, sector: 0, key: 0, tailS: 2, track: (b) => (b < 5 ? MusicTrack.SYNTHWAVE : b < 11 ? MusicTrack.DARKSYNTH : MusicTrack.SYNTHWAVE) },
 };
 
 export function installDevPage(scriptedFrame: ScriptedFrameFn): void {
@@ -306,6 +320,7 @@ export function installDevPage(scriptedFrame: ScriptedFrameFn): void {
       timerRunning: p.timerRunning,
       scheduled: stats?.scheduled ?? 0, late: stats?.late ?? 0, skipped: stats?.skipped ?? 0,
       fills: stats?.fills ?? 0, sectorChanges: stats?.sectorChanges ?? 0,
+      trackChanges: stats?.trackChanges ?? 0, activeTrack: p.sequencer?.activeTrack ?? 0,
       anchors: p.clock.anchors, emaMs: p.clock.ema * 1e3, rawMs: p.clock.raw * 1e3, compMs: p.clock.comp * 1e3,
       liveSources: p.voices?.live ?? 0, peakSources: p.voices?.peak ?? 0, created: p.voices?.created ?? 0, dropped: p.voices?.dropped ?? 0,
       tickCount: ticks.count,
@@ -330,6 +345,7 @@ export function installDevPage(scriptedFrame: ScriptedFrameFn): void {
       if (o.mode !== undefined) live.mode = o.mode;
       if (o.speed !== undefined) live.speed = o.speed;
       if (o.reducedMotion !== undefined) live.reducedMotion = o.reducedMotion;
+      if (o.track !== undefined) engine.setTrack(o.track as MusicTrack);
     },
     emit(kind, x = 0, value = 100, index = 0) {
       live.pending.push({ kind, x, y: 6, value, chunk: 0, index });
@@ -436,21 +452,21 @@ export function installDevPage(scriptedFrame: ScriptedFrameFn): void {
     startS: SCENE_START_S,
     barS: BAR_S,
     stepS: STEP_S,
-    chordAt, ladderMidi, padTonic, midiToHz,
+    chordAt, darkChordAt, MusicTrack, ladderMidi, padTonic, midiToHz,
     chordPcs: (chord, key) => CHORDS[chord]!.pad.map((v) => (padTonic(key) + v) % 12),
-    firstBass(bar, sector, key, sync) {
-      const p = patternOf(bar, sector, key, sync);
+    firstBass(bar, sector, key, sync, track) {
+      const p = patternOf(bar, sector, key, sync, track);
       for (let i = 0; i < p.count; i++) if (p.layer[i] === Layer.BASS) return p.midi[i]!;
       return 0;
     },
-    padPcs(bar, sector, key, sync) {
-      const p = patternOf(bar, sector, key, sync);
+    padPcs(bar, sector, key, sync, track) {
+      const p = patternOf(bar, sector, key, sync, track);
       const out: number[] = [];
       for (let i = 0; i < p.count; i++) if (p.layer[i] === Layer.PAD) out.push(p.midi[i]! % 12);
       return [...new Set(out)];
     },
     live: liveApi,
-    pattern: (bar, sector, key, sync) => patternOf(bar, sector, key, sync),
+    pattern: (bar, sector, key, sync, track) => patternOf(bar, sector, key, sync, track),
     allocProbe(n) {
       let kept = 0;
       for (let i = 0; i < n; i++) {
@@ -517,6 +533,18 @@ export function installDevPage(scriptedFrame: ScriptedFrameFn): void {
     mode.addEventListener('change', () => liveApi.set({ mode: Number(mode.value) }));
     row('mode', mode);
 
+    // DS: the score. A change is heard from the next bar line.
+    const track = document.createElement('select');
+    track.id = 'track';
+    for (const [name, value] of [['SYNTHWAVE', MusicTrack.SYNTHWAVE], ['DARKSYNTH', MusicTrack.DARKSYNTH]] as const) {
+      const opt = document.createElement('option');
+      opt.textContent = name;
+      opt.value = String(value);
+      track.append(opt);
+    }
+    track.addEventListener('change', () => liveApi.set({ track: Number(track.value) }));
+    row('track', track);
+
     const buttons = document.createElement('div');
     buttons.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
     const cue = (name: string, kind: Ev, value: number, index = 0): void => {
@@ -571,9 +599,9 @@ export function installDevPage(scriptedFrame: ScriptedFrameFn): void {
   }
 }
 
-function patternOf(bar: number, sector: number, key: number, sync: number): ReturnType<typeof createBarPattern> {
+function patternOf(bar: number, sector: number, key: number, sync: number, track: number = MusicTrack.SYNTHWAVE): ReturnType<typeof createBarPattern> {
   const s: SectorMusic = { index: sector, key, fillNext: false, entered: false };
-  return patternFor(bar, s, sync, createBarPattern());
+  return (track === MusicTrack.DARKSYNTH ? darkPatternFor : patternFor)(bar, s, sync, createBarPattern());
 }
 
 function midOf(b: AudioBuffer): Float32Array {

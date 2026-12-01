@@ -73,12 +73,14 @@ describe('A4 quantise', () => {
 });
 
 describe('A4 ladder', () => {
-  it('over 12 keys x 8 chords: non-decreasing to its length, then alternating, all in the chord, none above 96', () => {
+  it('over 12 keys x 16 chords: non-decreasing to its length, then alternating, all in the chord, none above 96', () => {
+    expect(CHORDS).toHaveLength(16);
     for (let key = 0; key < 12; key++) {
-      for (let chord = 0; chord < 8; chord++) {
+      for (let chord = 0; chord < CHORDS.length; chord++) {
         const { len, notes } = ladderOf(chord, key);
         expect(len === 8 || len === 6).toBe(true);
         if (chord === 5 || chord === 6) expect(len).toBe(6);
+        if (chord >= 8) expect(len).toBe(6);   // DS: the darksynth chords are plain triads
         const tones = CHORDS[chord]!.pad.map((v) => pc(padTonic(key) + v));
         for (let i = 0; i < notes.length; i++) {
           expect(tones).toContain(pc(notes[i]!));
@@ -109,7 +111,7 @@ describe('A4 ladder', () => {
   });
   it('the miss note is the chord root, an octave below the ladder', () => {
     for (let key = 0; key < 12; key++) {
-      for (let chord = 0; chord < 8; chord++) {
+      for (let chord = 0; chord < CHORDS.length; chord++) {
         const m = missMidi(chord, key);
         expect(pc(m)).toBe(pc(padTonic(key) + CHORDS[chord]!.bass));
         const bottom = ladderMidi(chord, key, 0);

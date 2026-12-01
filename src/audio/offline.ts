@@ -31,6 +31,8 @@ export interface SceneOptions {
   tickS?: number; windowS?: number; events?: readonly SceneEvent[]; faults?: SceneFaults;
   /** SimMode for the whole scene, default PLAY. Internal to T07 (Decision log). */
   mode?: SimMode;
+  /** DS: the MusicTrack, fixed or by bar offset; default the first score. */
+  track?: number | ((barOffset: number) => number);
 }
 
 export interface SceneResult { buffer: AudioBuffer; stats: SequencerStats; kit: Kit; startS: number; endS: number }
@@ -59,6 +61,9 @@ function faultSink(voices: Voices, o: SceneOptions): VoiceSink {
   const scratch: BarPattern = createBarPattern();
   const allow = (layer: number): boolean => (o.layers === undefined || o.layers.includes(layer)) && f.muteLayer !== layer;
   return {
+    setTrack(track) {
+      voices.setTrack(track);
+    },
     oneShot(layer, t, vel, rate) {
       if (allow(layer)) voices.oneShot(layer, t + shift, vel, rate);
     },
@@ -123,6 +128,7 @@ export async function renderSceneFull(o: SceneOptions): Promise<SceneResult> {
   seq.sync = at(o.sync, 0);
   seq.zoneIndex = at(o.sector, 0);
   seq.zoneKey = at(o.key, 0);
+  seq.track = at(o.track ?? 0, 0);
   seq.restart(0);
 
   const sfxSink: SfxSink = f.noDuck
@@ -149,6 +155,7 @@ export async function renderSceneFull(o: SceneOptions): Promise<SceneResult> {
     seq.sync = at(o.sync, b);
     seq.zoneIndex = at(o.sector, b);
     seq.zoneKey = at(o.key, b);
+    seq.track = at(o.track ?? 0, b);
     // A scene is exactly `bars` long: the tail holds only what those bars left ringing.
     if (now + windowS < endS) seq.tick(now);
   };

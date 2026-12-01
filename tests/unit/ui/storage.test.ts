@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CamMode } from '../../../src/contracts/index';
+import { CamMode, MusicTrack } from '../../../src/contracts/index';
 import {
-  BESTS_KEY, CAM_NAMES, SETTINGS_KEY, createBestsTracker, defaultSettings, loadBests, loadSettings, nextCam, saveSettings, shouldRecord, type StoreLike,
+  BESTS_KEY, CAM_NAMES, SETTINGS_KEY, TRACK_NAMES, createBestsTracker, defaultSettings, loadBests, loadSettings, nextCam, nextTrack, saveSettings, shouldRecord,
+  type StoreLike,
 } from '../../../src/ui/storage';
 
 function memory(): StoreLike & { data: Map<string, string>; sets: number } {
@@ -21,26 +22,26 @@ const throwing: StoreLike = {
 
 describe('settings', () => {
   it('defaults when nothing is stored', () => {
-    expect(loadSettings(memory())).toEqual({ music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true });
+    expect(loadSettings(memory())).toEqual({ music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE });
   });
 
   it('round trips', () => {
     const s = memory();
-    const v = { music: 0.25, sfx: 0.5, muted: true, quality: 2 as const, reduced: false, hideHud: true, cam: CamMode.NOSE, crt: false };
+    const v = { music: 0.25, sfx: 0.5, muted: true, quality: 2 as const, reduced: false, hideHud: true, cam: CamMode.NOSE, crt: false, track: MusicTrack.DARKSYNTH };
     saveSettings(s, v);
     expect(loadSettings(s)).toEqual(v);
-    // T13: the camera is stored by name.
-    expect(JSON.parse(s.data.get(SETTINGS_KEY)!)).toEqual({ ...v, cam: 'nose' });
+    // T13: the camera is stored by name. Amendment MS: so is the soundtrack.
+    expect(JSON.parse(s.data.get(SETTINGS_KEY)!)).toEqual({ ...v, cam: 'nose', track: 'darksynth' });
   });
 
   // Amendment FH, A28: hideHud is additive, so a store written before FH loads with the HUD shown (FH-15).
   it('U1: the exact pre-FH string loads with hideHud false', () => {
     const s = memory();
     s.data.set(SETTINGS_KEY, '{"music":0.8,"sfx":0.8,"muted":false,"quality":"auto","reduced":null}');
-    expect(loadSettings(s)).toEqual({ music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true });
+    expect(loadSettings(s)).toEqual({ music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE });
   });
 
-  it('U2: a non-boolean hideHud loads false, and the saved object has exactly eight keys (six before T13, seven before T14)', () => {
+  it('U2: a non-boolean hideHud loads false, and the saved object has exactly nine keys (six before T13, seven before T14, eight before MS)', () => {
     for (const bad of ['"yes"', '1', 'null']) {
       const s = memory();
       s.data.set(SETTINGS_KEY, `{"hideHud":${bad}}`);
@@ -49,7 +50,7 @@ describe('settings', () => {
     const s = memory();
     saveSettings(s, { ...defaultSettings(), hideHud: true });
     const saved = JSON.parse(s.data.get(SETTINGS_KEY)!) as Record<string, unknown>;
-    expect(Object.keys(saved).sort()).toEqual(['cam', 'crt', 'hideHud', 'music', 'muted', 'quality', 'reduced', 'sfx']);
+    expect(Object.keys(saved).sort()).toEqual(['cam', 'crt', 'hideHud', 'music', 'muted', 'quality', 'reduced', 'sfx', 'track']);
     expect(saved['hideHud']).toBe(true);
   });
 
@@ -83,6 +84,33 @@ describe('settings', () => {
       expect(loadSettings(s).cam).toBe(m);
     }
     expect(CAM_NAMES).toEqual(['chase', 'cockpit', 'nose']);
+  });
+
+  // Amendment MS, MS-U1: track is additive, so a store written before MS loads the first soundtrack, and so does anything unknown.
+  it('MS-U1: a stored object without track, or with a bad one, loads synthwave; each name loads its soundtrack and round trips', () => {
+    const s = memory();
+    s.data.set(SETTINGS_KEY, '{"music":0.8,"sfx":0.8,"muted":false,"quality":"auto","reduced":null,"hideHud":false,"cam":"chase","crt":true}');
+    expect(loadSettings(s).track).toBe(MusicTrack.SYNTHWAVE);
+    // `music` is the volume and stays one: a number there is never read as a soundtrack.
+    expect(loadSettings(s).music).toBe(0.8);
+    for (const bad of ['"vaporwave"', '1', '0', 'null', 'true', '["darksynth"]', '"DARKSYNTH"']) {
+      s.data.set(SETTINGS_KEY, `{"track":${bad}}`);
+      expect(loadSettings(s).track, bad).toBe(MusicTrack.SYNTHWAVE);
+    }
+    for (const t of [MusicTrack.SYNTHWAVE, MusicTrack.DARKSYNTH]) {
+      s.data.set(SETTINGS_KEY, `{"track":"${TRACK_NAMES[t]}"}`);
+      expect(loadSettings(s).track).toBe(t);
+      saveSettings(s, { ...defaultSettings(), track: t });
+      expect(JSON.parse(s.data.get(SETTINGS_KEY)!)['track']).toBe(TRACK_NAMES[t]);
+      expect(loadSettings(s).track).toBe(t);
+    }
+    expect(TRACK_NAMES).toEqual(['synthwave', 'darksynth']);
+    expect(defaultSettings().track).toBe(MusicTrack.SYNTHWAVE);
+  });
+
+  it('MS-U1: the track button goes to the other soundtrack and back', () => {
+    expect(nextTrack(MusicTrack.SYNTHWAVE)).toBe(MusicTrack.DARKSYNTH);
+    expect(nextTrack(MusicTrack.DARKSYNTH)).toBe(MusicTrack.SYNTHWAVE);
   });
 
   it('T13: C goes chase, cockpit, nose and round again', () => {

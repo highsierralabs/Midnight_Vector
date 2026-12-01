@@ -6,7 +6,7 @@ owner: T12 executor, for the operator
 depends_on: [T10]
 owns: [README.md, LICENSE, THIRD-PARTY-NOTICES.md, CONTRIBUTING.md, docs/screenshots/**, .github/**, docs/GOVERNANCE.md, .githooks/**, plans/T12-release.md]
 reads: [architecture.md, Agents.md, plans/**, package.json, vite.config.ts, src/ui/copy.ts, src/input/keys.ts, src/sim/rules.ts]
-updated: 2026-12-01T04:45Z
+updated: 2026-12-01T06:11Z
 ---
 
 ## 1. Purpose
@@ -527,3 +527,4 @@ None. T12 touches nothing under `src/contracts/**`.
 - 2026-11-13T04:56Z **Amendment C:** the README's How to play gains the C key, the three cameras and landscape play on phones, at the operator's word. Section 4.1 and section 9 updated.
 - 2026-11-30T01:20Z **Amendment G:** the repository adopts the operator's git governance baseline, at the operator's word. `docs/GOVERNANCE.md` and `.githooks/**` are new and join `owns` (R-18 to R-21). Sections 3, 9, 11 and 13 updated. Checks before the commit: `npm run plans:check`, `15 plans, 3601 pattern pairs, 0 problems`; `npm run check` exit 0, `124 passed (124)`, `2067 passed | 2 skipped (2069)`, `glsl:check: 195 files scanned, 0 hits`; the public-safety scan of the staged tree, 0 findings with the one allowed line. Status stays `done`, with HC1 to HC3 open.
 - 2026-12-01T04:45Z **Amendment S:** for T08's amendment SS (DI-127), at the operator's word, the README's How to play says LAUNCH, or Enter or Space, starts a run, names the start screen's rows in place of LAUNCH - NO HUD, and adds the POV row to the ways of choosing a camera. Three sentences changed; nothing else. Not committed.
+- 2026-12-01T06:11Z **Amendment M:** for T07's amendment DS and T08's amendment MS (DI-129), on the operator's request of 2026-11-30, the README's How to play says there are two soundtracks and where to choose one, and the cruise menu's sentence lists the soundtrack. Two sentences added and one changed; nothing else in T12's paths.

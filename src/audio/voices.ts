@@ -1,9 +1,13 @@
 // Every note: bass, pad, arp, lead, one-shots and SFX. Nodes allocate per note, bounded by the polyphony cap and
 // never per frame. Each voice ends with stop, and its last source's onended disconnects its chain.
+// DS: the darksynth score plays the same layers in harder timbres: a clipped, resonant bass, a darker pad, a short
+// pulse arp and a wide lead that bends up into each note. A note starts as many sources in either score, so
+// composer.ts's SOURCES_PER_NOTE and the live-source cap hold for both.
+import { MusicTrack } from '../contracts/index';
 import type { Kit } from './kit';
 import { Layer, type BarPattern } from './composer';
 import type { AudioGraph } from './graph';
-import { Drop, MAX_LIVE_SOURCES, MIX, admits } from './mix';
+import { DARK, Drop, MAX_LIVE_SOURCES, MIX, admits } from './mix';
 import type { VoiceSink } from './sequencer';
 import type { SfxSink } from './sfx';
 import { BAR_S, STEP_S, midiToHz } from './theory';
@@ -14,6 +18,18 @@ const PUMP_FLOOR = 0.55;
 const PUMP_DOWN_S = 0.017;
 const PUMP_UP_S = 0.32;
 const FLOOR = 0.0001;
+/** DS: the dark lead starts this far under its note, 2 semitones, and reaches it in LEAD_BEND_S. */
+const LEAD_BEND = Math.pow(2, -2 / 12);
+const LEAD_BEND_S = 0.05;
+
+/** DS: tanh(k u) / tanh(k) over u in [-1, 1], the dark bass's clip. Odd, so it adds no DC. */
+export function driveCurve(k: number): Float32Array<ArrayBuffer> {
+  const n = 1025;
+  const curve = new Float32Array(n);
+  const norm = Math.tanh(k);
+  for (let i = 0; i < n; i++) curve[i] = Math.tanh(k * ((i / (n - 1)) * 2 - 1)) / norm;
+  return curve;
+}
 
 export interface Voices extends VoiceSink, SfxSink {
   setKit(kit: Kit): void;
@@ -95,7 +111,9 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
   const cap = o.cap ?? MAX_LIVE_SOURCES;
   const pumpFloor = o.pumpFloor ?? PUMP_FLOOR;
   const list: Voice[] = [];
-  const st = { live: 0, peak: 0, created: 0, dropped: 0, kit: null as Kit | null };
+  // The clip curve is made at the first dark bass note, in a timer tick, so the launch build (D-009) carries nothing
+  // for a score that may never be chosen.
+  const st = { live: 0, peak: 0, created: 0, dropped: 0, kit: null as Kit | null, dark: false, drive: null as Float32Array<ArrayBuffer> | null };
 
   function open(): Voice {
     const v: Voice = { alive: true, remaining: 0, slot: list.length, sources: [], nodes: [] };
@@ -188,11 +206,12 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
   }
 
   function levelOf(layer: number): number {
+    const dark = st.dark;
     switch (layer) {
-      case Layer.KICK: return MIX.kick;
-      case Layer.SNARE: return MIX.snare;
-      case Layer.HAT: return MIX.hat;
-      case Layer.OHAT: return MIX.ohat;
+      case Layer.KICK: return dark ? DARK.kick : MIX.kick;
+      case Layer.SNARE: return dark ? DARK.snare : MIX.snare;
+      case Layer.HAT: return dark ? DARK.hat : MIX.hat;
+      case Layer.OHAT: return dark ? DARK.ohat : MIX.ohat;
       case Layer.TOM: return MIX.tom;
       case Layer.CRASH: return MIX.crash;
       default: return MIX.riser;
@@ -218,6 +237,10 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
       st.kit = kit;
     },
 
+    setTrack(track: number): void {
+      st.dark = track === MusicTrack.DARKSYNTH;
+    },
+
     stopAll(): void {
       for (const v of list) {
         v.alive = false;
@@ -241,7 +264,8 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
       const v = open();
       const s = c.createBufferSource();
       s.buffer = bufferOf(kit, layer);
-      if (rate !== 1) s.playbackRate.value = rate;
+      const r = st.dark && layer === Layer.KICK ? rate * DARK.kickRate : rate;
+      if (r !== 1) s.playbackRate.value = r;
       s.connect(gain(v, vel * levelOf(layer), g.drums));
       play(v, s, clampT(t), 0);
     },
@@ -250,6 +274,36 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
       const t0 = clampT(t);
       const f = midiToHz(midi);
       const v = open();
+      if (st.dark) {
+        // Two detuned saws and a pulse an octave up into a clip, then a resonant lowpass that snaps down but stays
+        // open at 1.1 kHz, so the buzz lasts the whole note where the first score's bass closes to 320 Hz. It has no
+        // sine under it: the saws carry the weight, and the kick has the bottom to itself.
+        const pk = vel * DARK.bass;
+        const a = gain(v, 0, g.bass);
+        a.gain.setValueAtTime(0, t0);
+        a.gain.linearRampToValueAtTime(pk, t0 + 0.003);
+        a.gain.linearRampToValueAtTime(pk * 0.8, t0 + lenS * 0.6);
+        a.gain.linearRampToValueAtTime(0, t0 + lenS);
+        const lp = filter(v, 'lowpass', 7, a);
+        lp.frequency.setValueAtTime(4000, t0);
+        lp.frequency.exponentialRampToValueAtTime(1100, t0 + (lenS < 0.16 ? lenS : 0.16));
+        const shaper = c.createWaveShaper();
+        shaper.curve = st.drive ??= driveCurve(DARK.bassDrive);
+        shaper.connect(lp);
+        v.nodes.push(shaper);
+        const saws = gain(v, 0.5, shaper);
+        const stop = t0 + lenS + 0.01;
+        const o1 = osc('sawtooth', f, -9);
+        const o2 = osc('sawtooth', f, 9);
+        o1.connect(saws);
+        o2.connect(saws);
+        play(v, o1, t0, stop);
+        play(v, o2, t0, stop);
+        const up = osc('square', f * 2, 0);
+        up.connect(gain(v, 0.35, saws));
+        play(v, up, t0, stop);
+        return;
+      }
       const pk = vel * MIX.bass;
       const a = gain(v, 0, g.bass);
       a.gain.setValueAtTime(0, t0);
@@ -284,7 +338,11 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
       writePadEnvelope(eR.gain, t0, dur, p.kickMask, pumpFloor);
       const lpL = filter(v, 'lowpass', 0.8, eL);
       const lpR = filter(v, 'lowpass', 0.8, eR);
-      const f0 = 900 + 1400 * Math.sin((Math.PI * (((p.bar % 16) + 16) % 16)) / 16);
+      const dark = st.dark;
+      const swell = Math.sin((Math.PI * (((p.bar % 16) + 16) % 16)) / 16);
+      const f0 = dark ? 520 + 700 * swell : 900 + 1400 * swell;
+      const wide = dark ? 14 : 11;
+      const near = dark ? 5 : 4;
       for (const lp of [lpL, lpR]) {
         lp.frequency.setValueAtTime(f0, t0);
         lp.frequency.linearRampToValueAtTime(f0 * 1.25, t0 + dur * 0.5);
@@ -294,15 +352,15 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
       for (let i = 0; i < p.count; i++) {
         if (p.layer[i] !== Layer.PAD) continue;
         const f = midiToHz(p.midi[i]!);
-        const level = p.vel[i]! * MIX.pad;
+        const level = p.vel[i]! * (dark ? DARK.pad : MIX.pad);
         const inL = gain(v, level, lpL);
         const inR = gain(v, level, lpR);
         const quietL = gain(v, level * 0.7, lpL);
         const quietR = gain(v, level * 0.7, lpR);
-        const a = osc('sawtooth', f, -11);
-        const b = osc('sawtooth', f, 11);
-        const d = osc('sawtooth', f, -4);
-        const e = osc('sawtooth', f, 4);
+        const a = osc('sawtooth', f, -wide);
+        const b = osc('sawtooth', f, wide);
+        const d = osc('sawtooth', f, -near);
+        const e = osc('sawtooth', f, near);
         a.connect(inL);
         b.connect(inR);
         d.connect(quietR);
@@ -322,6 +380,27 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
       const t0 = clampT(t);
       const f = midiToHz(midi);
       const v = open();
+      if (st.dark) {
+        // A pulse and a saw an octave up, plucked: a fast resonant close and a short tail.
+        const pk = vel * DARK.arp;
+        const a = gain(v, 0, g.arp);
+        a.gain.setValueAtTime(0, t0);
+        a.gain.linearRampToValueAtTime(pk, t0 + 0.002);
+        a.gain.exponentialRampToValueAtTime(pk * 0.04, t0 + lenS);
+        a.gain.linearRampToValueAtTime(0, t0 + lenS + 0.005);
+        const lp = filter(v, 'lowpass', 8, a);
+        lp.frequency.setValueAtTime(Math.min(7000, f * 6), t0);
+        lp.frequency.exponentialRampToValueAtTime(Math.max(700, f * 1.5), t0 + lenS);
+        const mix = gain(v, 0.6, lp);
+        const stop = t0 + lenS + 0.02;
+        const o1 = osc('square', f, 0);
+        const o2 = osc('sawtooth', f * 2, -7);
+        o1.connect(mix);
+        o2.connect(gain(v, 0.5, mix));
+        play(v, o1, t0, stop);
+        play(v, o2, t0, stop);
+        return;
+      }
       const pk = vel * MIX.arp;
       const a = gain(v, 0, g.arp);
       a.gain.setValueAtTime(0, t0);
@@ -345,6 +424,42 @@ export function createVoices(g: AudioGraph, o: { cap?: number; pumpFloor?: numbe
       const t0 = clampT(t);
       const f = midiToHz(midi);
       const v = open();
+      if (st.dark) {
+        // Two saws a quarter tone apart that bend up into the note, a brighter resonant filter, and a vibrato that
+        // comes in sooner and deeper than the first score's.
+        const pk = vel * DARK.lead;
+        const end = t0 + lenS;
+        const a = gain(v, 0, g.lead);
+        a.gain.setValueAtTime(0, t0);
+        a.gain.linearRampToValueAtTime(pk, t0 + 0.008);
+        a.gain.setValueAtTime(pk, end);
+        a.gain.linearRampToValueAtTime(0, end + 0.03);
+        const lp = filter(v, 'lowpass', 4, a);
+        lp.frequency.setValueAtTime(f * 3, t0);
+        lp.frequency.linearRampToValueAtTime(f * 6, t0 + 0.06);
+        lp.frequency.linearRampToValueAtTime(f * 4, t0 + 0.4);
+        const stop = end + 0.05;
+        const o1 = osc('sawtooth', f, -12);
+        const o2 = osc('sawtooth', f, 12);
+        for (const o of [o1, o2]) {
+          o.frequency.setValueAtTime(f * LEAD_BEND, t0);
+          o.frequency.exponentialRampToValueAtTime(f, t0 + LEAD_BEND_S);
+          o.connect(lp);
+        }
+        const vib = osc('sine', 6.1, 0);
+        const depth = c.createGain();
+        v.nodes.push(depth);
+        depth.connect(o1.detune);
+        depth.connect(o2.detune);
+        depth.gain.setValueAtTime(0, t0);
+        depth.gain.setValueAtTime(0, t0 + 0.18);
+        depth.gain.linearRampToValueAtTime(12, t0 + 0.45);
+        vib.connect(depth);
+        play(v, o1, t0, stop);
+        play(v, o2, t0, stop);
+        play(v, vib, t0, stop);
+        return;
+      }
       const pk = vel * MIX.lead;
       const end = t0 + lenS;
       const a = gain(v, 0, g.lead);

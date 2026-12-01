@@ -16,8 +16,11 @@ export interface BarPattern {
   readonly len: Float32Array; readonly vel: Float32Array;   // len in steps
 }
 
-/** fillNext: this bar is the fill before a sector change. entered: this bar is the first of a new sector. */
+/** fillNext: this bar is the fill before a sector change. entered: this bar is the first of a new sector, or of a new score (DS). */
 export interface SectorMusic { index: number; key: number; fillNext: boolean; entered: boolean }
+
+/** A score's composer: patternFor here, or dark.ts's darkPatternFor (DS). */
+export type Compose = (bar: number, sector: Readonly<SectorMusic>, sync: number, out: BarPattern) => BarPattern;
 
 export function createBarPattern(): BarPattern {
   return {
@@ -107,7 +110,7 @@ export function arpPatternFor(sectorIndex: number): number {
  * call that does not inline gets boxed: 15 scavenges over 3e6 bars with them as arguments [O: alloc.test.ts]. Past
  * the limit the index is out of range and the typed-array writes do nothing, which is safer here than a throw.
  */
-function claim(out: BarPattern, layer: number, step: number, midi: number): number {
+export function claim(out: BarPattern, layer: number, step: number, midi: number): number {
   const i = out.count;
   if (i >= MAX_BAR_NOTES) return MAX_BAR_NOTES;
   out.layer[i] = layer;
@@ -285,14 +288,15 @@ export function padSources(p: Readonly<BarPattern>): number {
  */
 export function resumeSources(
   bar: number, step: number, sector: Readonly<SectorMusic>, sync: number, a: BarPattern, b: BarPattern,
+  compose: Compose = patternFor,
 ): number {
-  let p = patternFor(bar, sector, sync, a);
+  let p = compose(bar, sector, sync, a);
   let n = padSources(p);
   let inBar = step;
   for (let j = 0; j < RESUME_STEPS; j++) {
     if (inBar === 16) {
       inBar = 0;
-      p = patternFor(bar + 1, sector, sync, b);
+      p = compose(bar + 1, sector, sync, b);
       n += padSources(p);
     }
     n += stepSources(p, inBar);
@@ -307,7 +311,7 @@ export interface ResumeWorst { bar: number; step: number; sector: number; key: n
  * The worst resume position over all 32 form bars, the 6 songs' sectors 0 to 5 and every first step, at one SYNC
  * and key, by resumeSources. Ties go to the first found, bar then sector then step.
  */
-export function worstResume(sync: number, key: number): ResumeWorst {
+export function worstResume(sync: number, key: number, compose: Compose = patternFor): ResumeWorst {
   const a = createBarPattern();
   const b = createBarPattern();
   const out: ResumeWorst = { bar: 0, step: 0, sector: 0, key, sources: -1 };
@@ -316,7 +320,7 @@ export function worstResume(sync: number, key: number): ResumeWorst {
     for (let index = 0; index < 6; index++) {
       sector.index = index;
       for (let step = 0; step < 16; step++) {
-        const n = resumeSources(bar, step, sector, sync, a, b);
+        const n = resumeSources(bar, step, sector, sync, a, b, compose);
         if (n > out.sources) {
           out.bar = bar;
           out.step = step;

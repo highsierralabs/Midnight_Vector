@@ -74,6 +74,31 @@ describe('arrowTarget (SS-A8)', () => {
     expect(arrowTarget(onlyLaunch, LAUNCH, 'ArrowDown')).toBe(-1);
   });
 
+  // Amendment MS (MS-A6): five rows, drawn three over two. Twelve stops: LAUNCH, POV's three, HUD's two, SCREEN's two,
+  // MUSIC's two and FULL SCREEN's two, in document order, at the boxes a 1920 px window gives them.
+  it('MS: three rows over two: down goes to the nearer button of the line below, up comes back, and right crosses the rows of a line', () => {
+    const SYNTH = 8, DARK = 9, OFF = 10, ON = 11;
+    const three: readonly Box[] = [
+      { x: 800, y: 834, w: 320, h: 72 },
+      ...row(423, 921, 3, 134), ...row(949, 921, 2, 132), ...row(1331, 921, 2, 132),
+      ...row(472, 973, 2, 239), ...row(1116, 973, 2, 239),
+    ];
+    expect(arrowTarget(three, LAUNCH, 'ArrowDown')).toBe(CHASE);
+    expect([CHASE, COCKPIT, NOSE, HUD_ON, HUD_OFF, CLEAN, CRT].map((i) => arrowTarget(three, i, 'ArrowDown')))
+      .toEqual([SYNTH, SYNTH, DARK, DARK, OFF, ON, ON]);
+    expect([SYNTH, DARK, OFF, ON].map((i) => arrowTarget(three, i, 'ArrowUp'))).toEqual([COCKPIT, NOSE, HUD_OFF, CRT]);
+    expect([SYNTH, DARK, OFF, ON].map((i) => arrowTarget(three, i, 'ArrowDown'))).toEqual([-1, -1, -1, -1]);
+    expect([SYNTH, DARK, OFF, ON].map((i) => arrowTarget(three, i, 'ArrowRight'))).toEqual([DARK, OFF, ON, -1]);
+    expect([SYNTH, DARK, OFF, ON].map((i) => arrowTarget(three, i, 'ArrowLeft'))).toEqual([-1, SYNTH, DARK, OFF]);
+    expect(arrowTarget(three, HUD_OFF, 'ArrowRight')).toBe(CLEAN);
+    for (const i of [CHASE, COCKPIT, NOSE, HUD_ON, HUD_OFF, CLEAN, CRT]) expect(arrowTarget(three, i, 'ArrowUp'), String(i)).toBe(LAUNCH);
+    // With no FULL SCREEN row, MUSIC sits alone in the middle of its line, and every button of the line above reaches it.
+    const noFs = three.map((b, i): Box => (i === OFF || i === ON ? { x: 0, y: 0, w: 0, h: 0 } : i === SYNTH ? { x: 794, y: 973, w: 235, h: 40 } : i === DARK ? { x: 1033, y: 973, w: 235, h: 40 } : b));
+    expect([CHASE, COCKPIT, NOSE, HUD_ON, HUD_OFF, CLEAN, CRT].map((i) => arrowTarget(noFs, i, 'ArrowDown')))
+      .toEqual([SYNTH, SYNTH, SYNTH, SYNTH, DARK, DARK, DARK]);
+    expect(arrowTarget(noFs, DARK, 'ArrowRight')).toBe(-1);
+  });
+
   it('any other key, and an index off the list, move nothing', () => {
     for (const code of ['Enter', 'Space', 'Tab', 'KeyA', 'Home', '']) expect(arrowTarget(WIDE, COCKPIT, code), code).toBe(-1);
     expect(arrowTarget(WIDE, 99, 'ArrowDown')).toBe(-1);

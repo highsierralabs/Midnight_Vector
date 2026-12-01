@@ -1,10 +1,10 @@
 // The cruise menu. Native controls give roles and arrow keys for free, and every change persists at once.
-import type { CamMode, FrameView, Tier, UiCommands } from '../contracts/index';
+import type { CamMode, FrameView, MusicTrack, Tier, UiCommands } from '../contracts/index';
 import * as copy from './copy';
 import type { UiDom } from './dom';
 import { formatKm, formatScore, kmKey } from './format';
 import { createGate, createTextSlot } from './slots';
-import { nextCam, saveSettings, type Bests, type Settings, type StoreLike } from './storage';
+import { nextCam, nextTrack, saveSettings, type Bests, type Settings, type StoreLike } from './storage';
 
 export interface Menu {
   frame(v: Readonly<FrameView>, run: Float64Array, bests: Readonly<Bests>): void;
@@ -22,6 +22,8 @@ export interface Menu {
   chooseHud(hide: boolean): void;
   /** Amendment SS: the title's SCREEN row chose. The same setting as the CRT box, written only on a change. */
   chooseCrt(on: boolean): void;
+  /** Amendment MS: the title's MUSIC row chose. The same setting as the track button, written only on a change. */
+  chooseTrack(t: MusicTrack): void;
   /** Keydown on window: Tab with the focus outside the open dialog goes back into it. */
   guardTab(e: KeyboardEvent): void;
   /** The OS preference changed. Followed only while the player has set no override. */
@@ -39,7 +41,7 @@ function percent(v: number): string {
 export function createMenu(
   dom: UiDom, cmd: UiCommands, settings: Settings, store: StoreLike, setMutedChip: (on: boolean) => void,
   setHideHud: (on: boolean) => void, initialReduced: boolean,
-  /** Amendment SS: the camera, the HUD or the CRT setting changed, from either place, so the title's rows can follow. */
+  /** Amendment SS: the camera, the HUD, the CRT or (MS) the soundtrack setting changed, from either place, so the title's rows can follow. */
   settingsChanged: () => void,
 ): Menu {
   let open = false;
@@ -107,6 +109,21 @@ export function createMenu(
   }
   showCam(settings.cam);
   dom.cam.addEventListener('click', () => { setCam(nextCam(settings.cam)); });
+
+  // Amendment MS: the soundtrack. The button steps to the other one; the audio engine changes over at its next bar line.
+  function showTrack(t: MusicTrack): void {
+    dom.trackName.data = copy.MUSIC_NAMES[t]!;
+    dom.track.setAttribute('aria-label', copy.TRACK_ARIA[t]!);
+  }
+  function setTrack(t: MusicTrack): void {
+    settings.track = t;
+    showTrack(t);
+    cmd.setMusicTrack(t);
+    persist();
+    settingsChanged();
+  }
+  showTrack(settings.track);
+  dom.track.addEventListener('click', () => { setTrack(nextTrack(settings.track)); });
 
   dom.reduced.addEventListener('change', () => {
     settings.reduced = dom.reduced.checked;
@@ -191,6 +208,7 @@ export function createMenu(
       settingsChanged();
     },
     chooseCrt(on) { if (on !== settings.crt) setCrt(on); },
+    chooseTrack(t) { if (t !== settings.track) setTrack(t); },
     guardTab(e) {
       if (!open || e.code !== 'Tab') return;
       if (dom.cruise.contains(document.activeElement)) return;

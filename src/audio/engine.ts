@@ -4,7 +4,7 @@
 // D-009, DI-79: the launch gesture creates and resumes the AudioContext and nothing else. The graph, voices, launch
 // sweep and kit are queued, and each frame() runs one slice of that queue of at most SLICE_MS plus one bounded item,
 // so no frame carries the whole build. The kit's renders run off the main thread in OfflineAudioContexts.
-import { SPEED_CRUISE, SPEED_MAX, type AudioEngine, type FrameView } from '../contracts/index';
+import { MusicTrack, SPEED_CRUISE, SPEED_MAX, type AudioEngine, type FrameView } from '../contracts/index';
 import { anchorClock, createBeatClock, observe, setOutputLatency, type BeatClock } from './clock';
 import { queueGraph, safetyClipCurve, softClipCurve, type AudioGraph } from './graph';
 import { queueKit, type Kit } from './kit';
@@ -68,6 +68,7 @@ export function createEngine(): ProbedEngine {
     retryArmed: false,
     music: MIX.defaultMusic as number,
     sfxLevel: MIX.defaultSfx as number,
+    track: MusicTrack.SYNTHWAVE as MusicTrack,
     mode: -1,
     lastNow: 0,
     latencyBar: NaN,
@@ -176,6 +177,7 @@ export function createEngine(): ProbedEngine {
     const voices = createVoices(s.graph!);
     s.voices = voices;
     const seq = createSequencer(s.clock, voices);
+    seq.track = s.track;
     s.seq = seq;
     s.sfx = createSfx(s.clock, seq, voices);
     voices.launch(ctx.currentTime);
@@ -309,6 +311,14 @@ export function createEngine(): ProbedEngine {
       } catch (e) {
         warnOnce(e);
       }
+    },
+
+    setTrack(track: MusicTrack): void {
+      if (s.disposed) return;
+      // Anything that is not the darksynth score is the first one, so a bad value cannot reach the composer.
+      s.track = track === MusicTrack.DARKSYNTH ? MusicTrack.DARKSYNTH : MusicTrack.SYNTHWAVE;
+      const seq = s.seq;
+      if (seq) seq.track = s.track;
     },
 
     suspend(): void {

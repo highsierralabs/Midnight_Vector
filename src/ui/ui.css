@@ -227,23 +227,33 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
 .mv-title .mv-launch:active { transform: skewX(-11deg) translate(.12em, .12em); box-shadow: 0 0 .9em -.1em var(--mv-hot), .1em .1em 0 var(--mv-accent); }
 
 /* Amendment SS: the option rows, borrowed from Synthwave City's start menu: a dark strip per setting, its label in the
-   accent, and its values as buttons of which the chosen one is filled. Two rows side by side, and one column where the
-   window is too narrow for two. */
+   accent, and its values as buttons of which the chosen one is filled.
+   Amendment MS: five rows in two lines, three over two, so MUSIC adds no line and LAUNCH stays where it was: POV, HUD and
+   SCREEN, with POV the wide one for its three buttons, then MUSIC and FULL SCREEN at half a line each. A flex line and
+   not a grid, so each line is filled whatever is on it, and a MUSIC row left alone (no element fullscreen) sits in the
+   middle at its half width. The bases add to 88% and to 80%, so with the gaps a line holds exactly its three or its two.
+   One column where the window is too narrow for a line of three. The first line's labels are the short ones, and get a
+   narrower column than FULL SCREEN's needs. */
 .mv-setup {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: .4em .7em;
-  width: min(58em, 100%);
+  width: min(72em, 100%);
 }
 .mv-setup-row {
+  flex: 4 1 26%;
+  min-width: 0;
   display: grid;
-  grid-template-columns: 7.6em minmax(0, 1fr);
+  grid-template-columns: var(--mv-setup-label, 4.8em) minmax(0, 1fr);
   align-items: center;
   gap: .5em;
   padding: .25em .35em;
   background: rgba(10, 3, 30, .72);
   box-shadow: 0 0 0 1px rgba(45, 226, 230, .4);
 }
+.mv-setup-wide { flex: 6 1 36%; }
+.mv-setup-half { flex: 1 1 40%; max-width: calc(50% - .35em); --mv-setup-label: 7.6em; }
 /* display: grid outranks the browser's own [hidden] rule (FH-29), so a hidden FULL SCREEN row would still draw. */
 .mv-ui .mv-setup > [hidden] { display: none; }
 .mv-setup-label {
@@ -278,8 +288,13 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
 @media (pointer: coarse) {
   .mv-choice { min-height: 44px; }
 }
+/* Amendment MS: from 561 to 660 px a line of three has no width for a label beside COCKPIT (5 px over at 568), so each
+   label sits over its buttons. Such a window is a small phone on its side, or a narrow desktop window. */
+@media (min-width: 561px) and (max-width: 660px) {
+  .mv-setup-row { grid-template-columns: minmax(0, 1fr); gap: .1em; padding-top: .15em; }
+}
 @media (max-width: 560px) {
-  .mv-setup { grid-template-columns: minmax(0, 1fr); }
+  .mv-setup > .mv-setup-row { flex: 1 1 100%; max-width: none; --mv-setup-label: 7.6em; }
 }
 @media (forced-colors: active) {
   .mv-ui .mv-choice { border: 1px solid ButtonText; }
@@ -1006,10 +1021,20 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
   text-shadow: var(--mv-halo);
 }
 .mv-ui .mv-cam:hover { background: rgba(45, 226, 230, .28); }
+/* Amendment MS: the track button ends the MUSIC volume row, drawn as the camera button is, so the card has no row more.
+   The slider gives up the button's width; the row's own label keeps its place. */
+.mv-trackrow { display: flex; align-items: center; gap: .9em; }
+/* Basis and width 0: a range input is 129 px wide by default, and with the button beside it that floor made the card
+   6 px wider than a 320 px window gives it. The slider takes what the row has left. */
+.mv-trackrow > .mv-row { flex: 1 1 0; width: 0; min-width: 0; }
+.mv-track { flex: none; padding: 0 .7em; }
 .mv-cam-long { display: none; }
 @media (max-width: 480px) {
   .mv-radios, .mv-toggles, .mv-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mv-cam { grid-column: span 2; }
+  /* Amendment MS: a card this narrow keeps the width for the slider. */
+  .mv-trackrow { gap: .6em; }
+  .mv-track { padding: 0 .35em; }
 }
 
 @media (pointer: coarse) {

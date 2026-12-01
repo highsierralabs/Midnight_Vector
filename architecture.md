@@ -727,7 +727,7 @@ any  --no WebGL2 or restore timeout--> fatal page
 
 Idle freezes score, shields, SYNC and objectives alike, because otherwise a parked player farms best score and loses shields with nobody at the controls. Furthest distance accrues only while score accrues, so CRUISE and idle autopilot cannot farm it either (DI-61).
 
-**The start screen (T08 amendment SS).** The title holds one LAUNCH button and, under it, rows of options in the manner of Synthwave City's start menu: POV (chase, cockpit, nose), HUD (on, off), SCREEN (clean, CRT) and FULL SCREEN (off, on; not shown where the browser has no element fullscreen). Each is the same remembered setting as its control in the cruise card, which keeps them all, and a change in either place shows in the other. Only LAUNCH starts a run: a press of it, or Enter or Space while the focus is not on an option. No other key and no press elsewhere on the title launches, so choosing an option cannot start a run by accident. The arrows and Tab move between LAUNCH and the options. The road behind the title is still drawn with the chase camera, whatever POV shows (§6.1). After 30 s idle everything but LAUNCH fades and the options take no press.
+**The start screen (T08 amendment SS).** The title holds one LAUNCH button and, under it, rows of options in the manner of Synthwave City's start menu: POV (chase, cockpit, nose), HUD (on, off), SCREEN (clean, CRT), MUSIC (synthwave, darksynth; T08 amendment MS, §7.6) and FULL SCREEN (off, on; not shown where the browser has no element fullscreen). They are drawn three over two; from 561 to 660 px wide each label sits over its buttons, and at 560 px or less they are one column. Each is the same remembered setting as its control in the cruise card, which keeps them all, and a change in either place shows in the other. The card's control for the soundtrack is a button at the end of its MUSIC volume row that shows the soundtrack's name and steps to the other one. Only LAUNCH starts a run: a press of it, or Enter or Space while the focus is not on an option. No other key and no press elsewhere on the title launches, so choosing an option cannot start a run by accident. The arrows and Tab move between LAUNCH and the options. The road behind the title is still drawn with the chase camera, whatever POV shows (§6.1). After 30 s idle everything but LAUNCH fades and the options take no press.
 
 Pause is CRUISE. **There is no true pause: R1 wins, and a player cannot freeze the screen.** This is stated in the UI ("the road never stops") and raised as an operator decision in §14.
 
@@ -766,6 +766,7 @@ In the cockpit view (T13) the same readouts sit on the dashboard's two instrumen
 
 Web Audio only, all synthesized, created inside the gesture that launches.
 
+- **Two scores (T07 amendment DS).** The player chooses the soundtrack: the first, synthwave score, or a darksynth one (`MusicTrack`, `UiCommands.setMusicTrack`, `AudioEngine.setTrack`; stored as `track`, the first score by default). Both run at 100 BPM on the same bar, layers, SYNC tiers and 32-bar form, so the clock, the cues, the pad's pump and the source bound treat them alike. The darksynth score has its own chords (plain triads with a Phrygian second, a tritone chord and a major fifth), progressions, melodies, bass riffs and arp figures (`audio/theory.ts`), its own pure composer (`audio/dark.ts`, `darkPatternFor`), and harder timbres in the same voices: a clipped saw bass with a pulse an octave up and no sine under it, a darker pad, a short pulse arp, a wide lead that bends up into each note, and the kit's kick played lower. A note starts as many sources in either score. A change while music plays comes into force at the next bar line, with a crash, and restarts the 32-bar form in section A on that bar's phrase line; a pending sector change keeps its phrase line. A choice made before the launch gesture is the score the first bar plays. No agent has heard either score (§14).
 - `audio/composer.ts` is pure: `patternFor(bar, sector, sync, out)` writes notes into a caller-owned bar. `sector` carries the index, the key, and whether a change is next or has just happened, since audio may not import `world` and zone boundaries are not bar-aligned. 100 BPM.
 - Layers: kick, gated-reverb snare, hats, saw bass, detuned pad; arp at SYNC >= 4, lead at SYNC >= 8.
 - Pickup blips quantise to the next sixteenth inside the current chord, rising with the chain.
@@ -927,6 +928,11 @@ export const RenderOrder = {
 export const CamMode = { CHASE: 0, COCKPIT: 1, NOSE: 2 } as const;
 export type CamMode = (typeof CamMode)[keyof typeof CamMode];
 export const CAM_MODE_COUNT = 3;
+
+/** DS (T07 amendment). The soundtrack: the first synthwave score, or the darksynth one. */
+export const MusicTrack = { SYNTHWAVE: 0, DARKSYNTH: 1 } as const;
+export type MusicTrack = (typeof MusicTrack)[keyof typeof MusicTrack];
+export const MUSIC_TRACK_COUNT = 2;
 
 // ---- position ----
 /** chunk is integer-valued in [0, CHUNK_LIMIT); local is in [0, CHUNK_LEN). */
@@ -1191,6 +1197,8 @@ export interface AudioEngine {
   unlock(): Promise<void>;
   frame(v: Readonly<FrameView>): void;
   setVolume(music: number, sfx: number): void;
+  /** DS. The soundtrack from now on. Callable before unlock, and never throws. A change while music plays takes effect at the next bar line. */
+  setTrack(track: MusicTrack): void;
   suspend(): void;
   resume(): void;
   dispose(): void;
@@ -1214,6 +1222,8 @@ export interface UiCommands {
   setCamMode(m: CamMode): void;
   /** T14. The CRT screen from now on. Ui.mount calls it at once with the stored choice. */
   setCrt(on: boolean): void;
+  /** DS. The soundtrack from now on. Ui.mount calls it at once with the stored choice. */
+  setMusicTrack(track: MusicTrack): void;
 }
 export type FatalReason = 'no-webgl2' | 'context-lost-permanent' | 'shader-error' | 'runtime-error';
 /** mount(root): root is an empty element above the canvas, never transformed, and input attaches to the canvas itself. DOM hooks for tests, as data-mv values: title, launch, hud, km, sector, cruise, resume, signal-lost, context-lost, autopilot, reduced, quality, fatal, reload. <html data-mv-mode> is demo, play, cruise or lost. The UI writes no bests once warpSerial is non-zero. */
@@ -1842,6 +1852,7 @@ Definition of done for every task: its plan's acceptance list passes, `npm run c
 | **First person moves the view origin, not the camera (T13)** | The operator's request for a cockpit view and a nose camera, 2026-11-12 | Moving the camera to the ship: the props and ship programs subtract `vec3(cameraPosition.xy, 0.)` and the GLSL gate bans `cameraPosition.z`, so every near fade and fog distance would be 14 u off. A cockpit in a layer of its own: render siblings may not import each other, and the mesh builder and line shader it needs are the props layer's. Readouts drawn in the scene: there is no text in the scene to build on |
 | **The CRT screen replaces the scan while on, and off is the old frame (T14)** | The operator's request, 2026-11-17: Synthwave City's CRT effect, on by default, with a box in the cruise card to turn it off | Adding the City's lines on top of the scan: two patterns at nearly the same pitch beat. Gating the CRT frame by §6.7's limits: the grille is meant to raise chroma. Turning it off on the low tiers: it costs a few ALU in a pass that runs anyway, and a player's choice should hold at every tier |
 | **Setup options on the start screen, and only LAUNCH launches (T08 amendment SS)** | The operator's request, 2026-11-30: move setup options to the start screen, with a POV selection and a full screen option, in the style of Synthwave City's start menu. The operator chose the HUD and CRT rows as well, to keep every option in the cruise card, and LAUNCH-only launching | Any key and a tap anywhere still launching: a near miss on a small option would start the run, and the arrows could not move between options. Removing the options from the cruise card: the camera would have no touch control mid-run. Keeping LAUNCH - NO HUD beside a HUD row: two controls for one setting on one screen |
+| **A second score chosen by the player, switched at a bar line (T07 amendment DS, T08 amendment MS)** | The operator's request, 2026-11-30: a darksynth music track, with a music selection option on the start screen. A second composer and a timbre switch in the same voices keep the kit, the graph, the clock and the launch build as they are, so the first score renders as it did and the launch budget of DI-83 is untouched | A different tempo for the darksynth score: `BPM` is a frozen constant the sim's beat and the visuals' pulses share. A second kit or bus graph: more work in the launch build that D-009 bounded, for a difference the voices can make. Switching in the middle of a bar: half a bar of one score's chord under the other's bass. Switching only on a phrase line, as a sector change does: up to 9.6 s before a press is heard. A query parameter to force it: no gate needs one, since a clean store gives the first score |
 | **Shard burst as a separate pooled mesh and program, off under `?harness` (T05 amendment SH)** | The operator's request, 2026-11-30: a crystal should shatter into a splash when the ship takes it, not vanish | A new motion in the shared props program: every vertex of every ring would pay its branch at tier 0, and the six prop programs' text would change under every reference image. Spawning geometry per pickup: the design has no growable pool (§9.3) |
 | **Phones play in landscape only (T13, T08's amendment LS)** | The operator, 2026-11-12, after seeing the cockpit view upright on a phone: upright is less appealing and harder to control, and the operator never plays that way | An orientation lock in place of a prompt: as far as the executor recalls, and not checked here, Chrome grants one only in fullscreen and iOS Safari not at all, so it cannot be the rule. Dropping the upright layout: tablets and narrow desktop windows still use it |
 | **One-axis clipmap on a height ring, 6 levels** | Infinity's mechanism, extended to 6 levels to keep the art prototype's 6 km reach. Tested at final design stage: +19k tris, identity and cracks still 0 [O] | Art's 24 chunk meshes of 1.12M tris: more vertices, which SwiftShader shows is what costs, plus chunk upload bursts. Skirts: grid lines would need excluding, and overlap plus morph measured 0 cracks |

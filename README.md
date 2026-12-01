@@ -31,7 +31,9 @@ There are three cameras: chase, behind the ship; cockpit, from the pilot's seat,
 
 On a phone the game plays in landscape. Held upright, it asks you to turn the phone, and a run in progress waits in the cruise menu until you do. Tablets play either way up.
 
-The cruise menu has the music and effects volumes, mute, the camera, quality, fullscreen, hide HUD and reduced motion. It is not a pause: the rules freeze and the hazards turn to ghosts, but the world keeps moving behind it.
+There are two soundtracks: the synthwave one, and a darker, harder darksynth one. Pick one in the MUSIC row on the start screen, or with the button beside the music volume in the cruise menu; a change mid-run is heard from the next bar. Your choice is remembered.
+
+The cruise menu has the music and effects volumes, the soundtrack, mute, the camera, quality, fullscreen, hide HUD and reduced motion. It is not a pause: the rules freeze and the hazards turn to ghosts, but the world keeps moving behind it.
 
 Your best score and furthest distance are kept in your browser's local storage. Nothing is sent anywhere.
 

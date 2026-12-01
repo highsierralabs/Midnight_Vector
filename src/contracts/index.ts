@@ -144,6 +144,11 @@ export const CamMode = { CHASE: 0, COCKPIT: 1, NOSE: 2 } as const;
 export type CamMode = (typeof CamMode)[keyof typeof CamMode];
 export const CAM_MODE_COUNT = 3;
 
+/** DS (T07 amendment). The soundtrack: the first synthwave score, or the darksynth one. */
+export const MusicTrack = { SYNTHWAVE: 0, DARKSYNTH: 1 } as const;
+export type MusicTrack = (typeof MusicTrack)[keyof typeof MusicTrack];
+export const MUSIC_TRACK_COUNT = 2;
+
 // ---- position ----
 /** chunk is integer-valued in [0, CHUNK_LIMIT); local is in [0, CHUNK_LEN). */
 export interface Travel { chunk: number; local: number }
@@ -407,6 +412,8 @@ export interface AudioEngine {
   unlock(): Promise<void>;
   frame(v: Readonly<FrameView>): void;
   setVolume(music: number, sfx: number): void;
+  /** DS. The soundtrack from now on. Callable before unlock, and never throws. A change while music plays takes effect at the next bar line. */
+  setTrack(track: MusicTrack): void;
   suspend(): void;
   resume(): void;
   dispose(): void;
@@ -430,6 +437,8 @@ export interface UiCommands {
   setCamMode(m: CamMode): void;
   /** T14. The CRT screen from now on. Ui.mount calls it at once with the stored choice. */
   setCrt(on: boolean): void;
+  /** DS. The soundtrack from now on. Ui.mount calls it at once with the stored choice. */
+  setMusicTrack(track: MusicTrack): void;
 }
 export type FatalReason = 'no-webgl2' | 'context-lost-permanent' | 'shader-error' | 'runtime-error';
 /** mount(root): root is an empty element above the canvas, never transformed, and input attaches to the canvas itself. DOM hooks for tests, as data-mv values: title, launch, hud, km, sector, cruise, resume, signal-lost, context-lost, autopilot, reduced, quality, fatal, reload. <html data-mv-mode> is demo, play, cruise or lost. The UI writes no bests once warpSerial is non-zero. */

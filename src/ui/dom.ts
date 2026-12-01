@@ -32,6 +32,8 @@ export interface UiDom {
   readonly hudOff: HTMLButtonElement;
   readonly screenClean: HTMLButtonElement;
   readonly screenCrt: HTMLButtonElement;
+  /** Amendment MS: the MUSIC row's buttons, indexed by MusicTrack. */
+  readonly trackChoice: readonly HTMLButtonElement[];
   readonly fsOff: HTMLButtonElement;
   readonly fsOn: HTMLButtonElement;
   readonly setupFsRow: HTMLElement;
@@ -76,6 +78,9 @@ export interface UiDom {
   /** T13: the camera button, which steps through the three, and the name it shows. */
   readonly cam: HTMLButtonElement;
   readonly camName: Text;
+  /** Amendment MS: the track button, at the end of the MUSIC volume row, which steps to the other soundtrack, and the name it shows. */
+  readonly track: HTMLButtonElement;
+  readonly trackName: Text;
   readonly autoLabel: Text;
   /** Amendment FH. The row is hidden where the browser has no element fullscreen; ui.css makes hidden mean not drawn. */
   readonly fullscreen: HTMLInputElement;
@@ -114,8 +119,8 @@ function choice(doc: Document, hook: string, text: string): HTMLButtonElement {
 }
 
 /** Amendment SS: one option row, a group named by its label, as Synthwave City's start menu builds its rows. */
-function setupRow(doc: Document, id: string, label: string, buttons: readonly HTMLButtonElement[]): HTMLElement {
-  return h(doc, 'div', { class: 'mv-setup-row', 'data-mv': id },
+function setupRow(doc: Document, id: string, label: string, buttons: readonly HTMLButtonElement[], size = ''): HTMLElement {
+  return h(doc, 'div', { class: size === '' ? 'mv-setup-row' : `mv-setup-row ${size}`, 'data-mv': id },
     h(doc, 'span', { class: 'mv-setup-label', id: `mv-${id}-label` }, label),
     h(doc, 'div', { class: 'mv-choices', role: 'group', 'aria-labelledby': `mv-${id}-label` }, ...buttons));
 }
@@ -135,13 +140,19 @@ export function buildDom(doc: Document, root: HTMLElement): UiDom {
   const hudOff = choice(doc, 'hud-off', copy.CHOICE_OFF);
   const screenClean = choice(doc, 'screen-clean', copy.CHOICE_CLEAN);
   const screenCrt = choice(doc, 'screen-crt', copy.LABEL_CRT);
+  // Amendment MS: the soundtrack, in MusicTrack order.
+  const trackChoice = [choice(doc, 'music-synthwave', copy.MUSIC_NAMES[0]!), choice(doc, 'music-darksynth', copy.MUSIC_NAMES[1]!)];
   const fsOff = choice(doc, 'fs-off', copy.CHOICE_OFF);
   const fsOn = choice(doc, 'fs-on', copy.CHOICE_ON);
-  const setupFsRow = setupRow(doc, 'setup-fullscreen', copy.SETUP_FULLSCREEN, [fsOff, fsOn]);
+  // Amendment MS: five rows, drawn three over two where the window has the width (ui.css): POV, with three buttons, is
+  // the wide one of the first line, and MUSIC and FULL SCREEN, with the long words, have half a line each. FULL SCREEN is
+  // last, because it is the row that is not there in a browser with no element fullscreen.
+  const setupFsRow = setupRow(doc, 'setup-fullscreen', copy.SETUP_FULLSCREEN, [fsOff, fsOn], 'mv-setup-half');
   const setup = h(doc, 'div', { class: 'mv-setup', 'data-mv': 'setup' },
-    setupRow(doc, 'setup-pov', copy.SETUP_POV, pov),
+    setupRow(doc, 'setup-pov', copy.SETUP_POV, pov, 'mv-setup-wide'),
     setupRow(doc, 'setup-hud', copy.SETUP_HUD, [hudOn, hudOff]),
     setupRow(doc, 'setup-screen', copy.SETUP_SCREEN, [screenClean, screenCrt]),
+    setupRow(doc, 'setup-music', copy.SETUP_MUSIC, trackChoice, 'mv-setup-half'),
     setupFsRow);
   const title = h(doc, 'div', { class: 'mv-title', 'data-mv': 'title', 'data-attract': '0' },
     h(doc, 'h1', { class: 'mv-wordmark', 'data-mv': 'wordmark', 'aria-label': 'Midnight Vector' },
@@ -246,6 +257,10 @@ export function buildDom(doc: Document, root: HTMLElement): UiDom {
     h(doc, 'span', { class: 'mv-cam-short' }, copy.LABEL_CAMERA_SHORT),
     ': ',
     camName);
+  // Amendment MS: the soundtrack is one button that steps to the other, as the camera's does. It ends the MUSIC volume
+  // row, so the card grows by no row. It is beside the slider's label and not inside it: a label names one control.
+  const trackName = doc.createTextNode(copy.MUSIC_NAMES[0]!);
+  const track = h(doc, 'button', { type: 'button', class: 'mv-cam mv-track', 'data-mv': 'track', 'aria-label': copy.TRACK_ARIA[0]! }, trackName);
   const runScore = doc.createTextNode('');
   const runKm = doc.createTextNode('');
   const bestScore = doc.createTextNode('');
@@ -264,7 +279,7 @@ export function buildDom(doc: Document, root: HTMLElement): UiDom {
           h(doc, 'dt', {}, copy.LABEL_BEST), h(doc, 'dd', {}, bestScore, ' / ', bestKm, ' KM')),
         h(doc, 'p', { class: 'mv-note' }, copy.CRUISE_NOTE)),
       h(doc, 'div', { class: 'mv-card-controls' },
-        music.row,
+        h(doc, 'div', { class: 'mv-trackrow' }, music.row, track),
         sfx.row,
         // T14: CRT joins MUTE and the camera, one column each, so the card still grows by no row where it is tightest.
         h(doc, 'div', { class: 'mv-pair' }, mute.row, crt.row, cam),
@@ -302,9 +317,9 @@ export function buildDom(doc: Document, root: HTMLElement): UiDom {
   );
 
   return {
-    root, title, launch, setup, pov, hudOn, hudOff, screenClean, screenCrt, fsOff, fsOn, setupFsRow, best, hud, score, scoreEl, sync, syncEl, shields, overdrive, overdriveFill, km, sector, objective,
+    root, title, launch, setup, pov, hudOn, hudOff, screenClean, screenCrt, trackChoice, fsOff, fsOn, setupFsRow, best, hud, score, scoreEl, sync, syncEl, shields, overdrive, overdriveFill, km, sector, objective,
     menuButton, boostButton, popups, popupText, banner, bannerTitle, bannerObjective, bannerGrade, autoTag, live, rotate,
-    cruise, resume, music: music.range, sfx: sfx.range, mute: mute.box, quality, cam, camName, autoLabel,
+    cruise, resume, music: music.range, sfx: sfx.range, mute: mute.box, quality, cam, camName, track, trackName, autoLabel,
     fullscreen: fullscreen.box, fullscreenRow: fullscreen.row, hideHud: hideHud.box, crt: crt.box, reduced: reduced.box,
     runScore, runKm, bestScore, bestKm,
   };

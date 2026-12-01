@@ -1,6 +1,6 @@
 // The title overlay: LAUNCH, and under it the option rows (amendment SS). Only LAUNCH starts a run, synchronously, inside
 // the browser's activation window.
-import { CamMode, SimMode } from '../contracts/index';
+import { CamMode, MusicTrack, SimMode } from '../contracts/index';
 import * as copy from './copy';
 import type { UiDom } from './dom';
 import { formatKm, formatScore } from './format';
@@ -19,6 +19,8 @@ export interface TitleHandlers {
   /** true hides the HUD. */
   hud(hide: boolean): void;
   crt(on: boolean): void;
+  /** Amendment MS: the soundtrack. */
+  track(t: MusicTrack): void;
   fullscreen(on: boolean): void;
 }
 
@@ -60,12 +62,16 @@ export function createTitle(dom: UiDom, bests: Readonly<Bests>, handlers: TitleH
   dom.hudOff.addEventListener('click', () => { handlers.hud(true); });
   dom.screenClean.addEventListener('click', () => { handlers.crt(false); });
   dom.screenCrt.addEventListener('click', () => { handlers.crt(true); });
+  for (let i = 0; i < dom.trackChoice.length; i++) {
+    const t: MusicTrack = i === MusicTrack.DARKSYNTH ? MusicTrack.DARKSYNTH : MusicTrack.SYNTHWAVE;
+    dom.trackChoice[i]!.addEventListener('click', () => { handlers.track(t); });
+  }
   dom.fsOff.addEventListener('click', () => { handlers.fullscreen(false); });
   dom.fsOn.addEventListener('click', () => { handlers.fullscreen(true); });
 
   // What the arrows walk: LAUNCH first, then the options in document order. setup.ts decides from their boxes.
   const stops: readonly HTMLButtonElement[] = [
-    dom.launch, ...dom.pov, dom.hudOn, dom.hudOff, dom.screenClean, dom.screenCrt, dom.fsOff, dom.fsOn,
+    dom.launch, ...dom.pov, dom.hudOn, dom.hudOff, dom.screenClean, dom.screenCrt, ...dom.trackChoice, dom.fsOff, dom.fsOn,
   ];
   const boxes: Box[] = stops.map(() => ({ x: 0, y: 0, w: 0, h: 0 }));
 
@@ -82,6 +88,7 @@ export function createTitle(dom: UiDom, bests: Readonly<Bests>, handlers: TitleH
       press(dom.hudOff, s.hideHud);
       press(dom.screenClean, !s.crt);
       press(dom.screenCrt, s.crt);
+      for (let i = 0; i < dom.trackChoice.length; i++) press(dom.trackChoice[i]!, i === s.track);
     },
     showFullscreen(on) {
       press(dom.fsOff, !on);

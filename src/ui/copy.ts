@@ -13,6 +13,8 @@ export const LAUNCH = 'LAUNCH';
 export const SETUP_POV = 'POV';
 export const SETUP_HUD = 'HUD';
 export const SETUP_SCREEN = 'SCREEN';
+/** Amendment MS: the soundtrack's row. Its buttons are MUSIC_NAMES. */
+export const SETUP_MUSIC = 'MUSIC';
 export const SETUP_FULLSCREEN = 'FULL SCREEN';
 export const CHOICE_ON = 'ON';
 export const CHOICE_OFF = 'OFF';
@@ -61,6 +63,14 @@ export const LABEL_CAMERA = 'CAMERA';
 export const LABEL_CAMERA_SHORT = 'CAM';
 export const CAMERA_NAMES: readonly string[] = ['CHASE', 'COCKPIT', 'NOSE'];
 export const CAMERA_ARIA: readonly string[] = CAMERA_NAMES.map((n) => `Camera: ${n.toLowerCase()}. Press for the next camera.`);
+/**
+ * Amendment MS. The soundtracks' names by MusicTrack: the title's MUSIC buttons, and what the CRUISE card's track button
+ * shows. The card already says MUSIC for the volume, so there the control is the track button, named for a screen reader as the track.
+ */
+export const MUSIC_SYNTHWAVE = 'SYNTHWAVE';
+export const MUSIC_DARKSYNTH = 'DARKSYNTH';
+export const MUSIC_NAMES: readonly string[] = [MUSIC_SYNTHWAVE, MUSIC_DARKSYNTH];
+export const TRACK_ARIA: readonly string[] = MUSIC_NAMES.map((n) => `Track: ${n.toLowerCase()}. Press for the next track.`);
 export const LABEL_REDUCED = 'REDUCED MOTION';
 export const LABEL_FULLSCREEN = 'FULLSCREEN';
 export const LABEL_HIDE_HUD = 'HIDE HUD';

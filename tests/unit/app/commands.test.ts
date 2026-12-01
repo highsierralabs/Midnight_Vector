@@ -1,6 +1,6 @@
 // A9: UiCommands routing per T02's and T08's seams.
 import { describe, expect, it } from 'vitest';
-import { CamMode, SimMode, type AudioEngine, type Governor, type Tier } from '../../../src/contracts/index';
+import { CamMode, MusicTrack, SimMode, type AudioEngine, type Governor, type Tier } from '../../../src/contracts/index';
 import { createCommands } from '../../../src/app/commands';
 import { createFakeSim } from './fixtures/fakes';
 
@@ -17,6 +17,7 @@ function rig() {
     },
     frame() { /* not used */ },
     setVolume(m, s) { log.push(`setVolume:${m},${s}`); },
+    setTrack(t) { log.push(`setTrack:${t}`); },
     suspend() { /* not used */ },
     resume() { /* not used */ },
     dispose() { /* not used */ },
@@ -105,6 +106,14 @@ describe('createCommands', () => {
     r.cmd.setCamMode(CamMode.CHASE);
     expect(r.cam.want).toBe(CamMode.CHASE);
     expect(r.log).toEqual([]);
+  });
+
+  it('DS: setMusicTrack reaches the audio engine, and nothing else', () => {
+    const r = rig();
+    r.cmd.setMusicTrack(MusicTrack.DARKSYNTH);
+    r.cmd.setMusicTrack(MusicTrack.SYNTHWAVE);
+    expect(r.log).toEqual(['setTrack:1', 'setTrack:0']);
+    expect(r.sim.state.mode).toBe(SimMode.DEMO);
   });
 
   it('T14: setCrt writes the view, and nothing else', () => {

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const DIR = 'src/audio';
-const PURE = ['theory', 'composer', 'clock', 'sequencer', 'sfx', 'impulse', 'analysis', 'wav', 'mix'];
+const PURE = ['theory', 'composer', 'dark', 'clock', 'sequencer', 'sfx', 'impulse', 'analysis', 'wav', 'mix'];
 const TOKENS = ['Math.random', 'Date.now', 'performance.now', 'AudioContext', 'window', 'document'];
 const DEV_ONLY = ['offline', 'analysis', 'wav', 'devPage'];
 
@@ -81,6 +81,7 @@ describe('A6 purity', () => {
     console.log(`A6 bundle: ${[...seen].sort().join(', ')}`);
     expect(seen.has('engine')).toBe(true);
     expect(seen.has('composer')).toBe(true);
+    expect(seen.has('dark')).toBe(true);
     for (const dev of DEV_ONLY) expect(seen.has(dev), dev).toBe(false);
   });
 

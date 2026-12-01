@@ -51,5 +51,8 @@ export function createCommands(d: CommandDeps): AppCommands {
     setCrt(on) {
       d.view.crt = d.crtForced ?? on;
     },
+    setMusicTrack(track) {
+      d.audio.setTrack(track);
+    },
   };
 }

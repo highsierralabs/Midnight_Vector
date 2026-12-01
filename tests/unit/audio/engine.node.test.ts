@@ -1,5 +1,6 @@
 // A7b: in Node there is no AudioContext. The whole surface must be silent and safe.
 import { describe, expect, it } from 'vitest';
+import { MusicTrack } from '../../../src/contracts/index';
 import { createAudio } from '../../../src/audio/index';
 import { scriptedFrame } from '../../../src/testing/scriptedFrame';
 
@@ -21,6 +22,18 @@ describe('A7b engine in Node', () => {
     expect(() => a.frame(scriptedFrame(3))).not.toThrow();
     await expect(a.unlock()).resolves.toBeUndefined();
     expect(() => a.dispose()).not.toThrow();
+  });
+
+  it('DS: setTrack is safe before unlock, with a value that is no track, and after dispose', async () => {
+    const a = createAudio();
+    expect(() => a.setTrack(MusicTrack.DARKSYNTH)).not.toThrow();
+    expect(() => a.setTrack(7 as MusicTrack)).not.toThrow();
+    expect(() => a.setTrack(NaN as MusicTrack)).not.toThrow();
+    expect(() => a.frame(scriptedFrame(1))).not.toThrow();
+    await expect(a.unlock()).resolves.toBeUndefined();
+    expect(() => a.setTrack(MusicTrack.SYNTHWAVE)).not.toThrow();
+    a.dispose();
+    expect(() => a.setTrack(MusicTrack.DARKSYNTH)).not.toThrow();
   });
 
   it('a second engine is unaffected by the first being disposed', async () => {

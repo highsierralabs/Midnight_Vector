@@ -6,7 +6,7 @@ owner: T08 executor
 depends_on: [T00]
 owns: [src/ui/**, src/input/**, dev/ui.html, tests/unit/input/**, tests/unit/ui/**, tests/visual/ui.spec.ts, plans/T08-ui-input.md]
 reads: [architecture.md, Agents.md, src/contracts/**, src/core/**, src/testing/**, tests/support/**, plans/T00-foundation.md]
-updated: 2026-12-01T04:56Z
+updated: 2026-12-01T06:11Z
 ---
 
 ## 1. Purpose
@@ -57,6 +57,15 @@ The operator asked (2026-11-30 local, verbatim): "I want to work on the Midnight
 18. **FULL SCREEN on the title** asks the browser from the press, as the CRUISE box does, and both always show the real state. Where the browser has no element fullscreen the row is not there. Fullscreen entered on the title carries into the run.
 19. **The C key works on the title**, now that the title has a control that shows the camera. The road behind the title still draws the chase camera (T13: DEMO draws CHASE); the choice takes effect at LAUNCH.
 20. The title still fits without scrolling at every size the spec's geometry rows check, with each option a 44 px touch target on a coarse pointer, and still fades to LAUNCH alone as a screensaver after 30 s idle; while faded the options take no press.
+
+### Amendment MS, 2026-12-01: a MUSIC row on the start screen and a track button in the CRUISE card (operator request)
+
+The operator asked (2026-11-30 local, verbatim): "Next let's add a darksynth music track with a music selection option on the start screen." The soundtrack is T07's amendment DS, and the contract it needs (`MusicTrack`, `UiCommands.setMusicTrack`, `AudioEngine.setTrack`) is the T00 owner's, already in `src/contracts/index.ts` when this work began. This amendment is the selection. No questions were put: the request names the start screen, and SS's standing answer, that every start-screen option stays in the CRUISE card too, was applied to the new option. What a player sees after MS:
+
+21. **A fifth option row on the title, MUSIC**, with **SYNTHWAVE** and **DARKSYNTH**. SYNTHWAVE is chosen for a new player and for any store from before MS. A press changes the setting at once and stores it, and is not a launch.
+22. **The rows are drawn three over two**: POV, HUD and SCREEN on one line, MUSIC and FULL SCREEN on the next, so the title is no taller than SS left it and LAUNCH is where it was at every size 661 px wide or more. From 561 to 660 px each label sits over its buttons, and at 560 px or less the rows are one column, as before. Where the browser has no element fullscreen, MUSIC is alone on its line, in the middle.
+23. **A track button in the CRUISE card**, at the end of the MUSIC volume row, showing the soundtrack's name; a press steps to the other one. The card has no row more. The title's row and the card's button are views of one setting: changing either shows in the other.
+24. The choice is remembered, and is sent to the app at mount and on every change. The title still fits without scrolling at every size the rows check, with each option a 44 px target on a coarse pointer and each word inside its button.
 
 ## 2. Context and orientation
 
@@ -726,6 +735,26 @@ Browser rows in `tests/visual/ui.spec.ts` on `gpu`, port 5108, under `setup:`. F
 
 **Human check HC-SS1.** On the operator's phone and tablet, in landscape, and on a desktop: the start screen reads as one LAUNCH button with settings under it, the rows are easy to hit and never start the run by accident, fullscreen from the title works, and the look sits well beside Synthwave City's menu. Not verified by an agent.
 
+### Amendment MS, validation and acceptance
+
+Browser rows in `tests/visual/ui.spec.ts` on `gpu`, port 5108, under `music:` and `music: touch`. Fail-before is the new rows run against `HEAD`'s `src/ui` (`git stash push -- src/ui`, then `git stash pop`). No threshold moves. Expected-output edits to existing rows are E8 (section 11): rows that list the option rows, index them, walk them by arrow or Tab, count the card's Tab stops, compare the whole stored settings object, or ask the page for the one thing labelled MUSIC.
+
+| # | Command or action | Expected |
+|---|---|---|
+| MS-U1 | `npx vitest run tests/unit/ui/storage.test.ts` | Default `track` is SYNTHWAVE; a store without `track`, or with an unknown name, a number, null or a list, loads SYNTHWAVE; each name loads its soundtrack and round trips; the saved object has nine keys, `track` by name; `nextTrack` goes to the other and back. Fail-before: no `track` |
+| MS-A1 | Title at 1920x1080 | A group named MUSIC, fourth of five, with buttons SYNTHWAVE (pressed) and DARKSYNTH; `setMusicTrack` recorded once, with 0; nothing stored |
+| MS-A2 | Click DARKSYNTH, click it again, click SYNTHWAVE; on 844x390 touch, tap DARKSYNTH then LAUNCH | `setMusicTrack` 0, 1, then 0; the pressed button follows; stored `track` is `darksynth`, then `synthwave`; the second click on the pressed button sends nothing; no `launch` until LAUNCH; no other row moves; stored `music`, the volume, stays 0.8 |
+| MS-A3 | Choose DARKSYNTH, launch, Esc; press the card's track button; return to DEMO | The button reads DARKSYNTH and is named "Track: darksynth. Press for the next track."; each press steps it, sends `setMusicTrack` and stores; the run stays in CRUISE; back on the title the MUSIC row shows what the card chose |
+| MS-A4 | Load with `track: "darksynth"` stored; with a pre-MS store; with `track` `"vaporwave"` or `1`; with `music: "darksynth"` | Stored darksynth: DARKSYNTH pressed, `setMusicTrack` once with 1, the card agrees, the stored object untouched by loading, the same after a reload. The others: SYNTHWAVE pressed, `setMusicTrack` once with 0 |
+| MS-A5 | Tab through the title; Enter and Space on the MUSIC buttons; on the card, Tab from RESUME, then Enter and Space on the track button, then ArrowLeft | Tab reaches SYNTHWAVE and DARKSYNTH after SCREEN's buttons and before FULL SCREEN's; Enter and Space choose and launch nothing; an arrow moves the focus and chooses nothing. On the card the stops are MUSIC, track, SFX; Enter and Space step the track; ArrowLeft on the button moves no volume |
+| MS-A6 | Title at 1920x1080; the same with no element fullscreen | POV, HUD and SCREEN share a line and fill the block; MUSIC and FULL SCREEN share the next in two equal halves; POV is the wide row of its line; LAUNCH's box is 800, 834, 320 by 72, as before MS. Without fullscreen MUSIC is alone, under half the block wide, centred to a pixel |
+| MS-A7 | Title at 12 fine-pointer sizes from 320x568 to 3440x1440, among them 661, 660, 600, 561 and 560 wide, and 7 touch sizes from 568x320 to 1180x820 | `setupProblems` empty: the five rows, every button in the viewport at 24 px (44 on touch) or more, none overlapping, nothing scrolling, one pressed per row, and every word inside its button with a pixel to spare. Control: with the label put back beside the buttons at 600 px, `pov-cockpit: its word` is reported |
+| MS-A8 | CRUISE at 1920x1080, 1366x768, 390x844, 320x568, a 300 px window, and 5 landscape phones on touch | The track button's centre is on the MUSIC slider's line and it ends where the SFX slider ends; the slider keeps 120 px or more (90 at 300 px); the button's word fits; with the button removed the card is the same height; on the phones the button is 44 px or more each way and the card does not scroll; at 300 px nothing runs past the card's content box. Control: with the slider's default width floor back, the controls run more than 5 px past it |
+| MS-A9 | Title idle 30 s of ticks, then a tap where DARKSYNTH is, then a frame, then the tap again | While faded the tap chooses nothing and sends nothing, and the focus has gone back to LAUNCH; after the wake the same tap chooses |
+| MS-A10 | `npm run check:task -- T08`, then the whole `ui.spec.ts` on `gpu` | Exit 0; every row passes, with only the E8 edits |
+
+**Human check HC-MS1.** On the operator's phone and tablet, in landscape, and on a desktop: the five rows read as three over two without crowding, MUSIC is easy to hit and never starts the run, the card's track button reads as part of the MUSIC row, and a change in either place is heard (T07's HC for the soundtrack itself). Not verified by an agent.
+
 ## 8. Idempotence and recovery
 
 - All test and check commands are safe to re-run. Browser tests use fresh contexts, so `localStorage` starts empty and nothing persists between runs.
@@ -1261,6 +1290,18 @@ Reopened by the T00 owner for the operator's request (section 14). Planning only
 - [x] 2026-12-01T04:45Z **Amendment SS closed, status `done`.** Not committed.
 
 
+### Amendment MS, a MUSIC row on the start screen (operator request)
+
+- [x] 2026-12-01T05:05Z Opened on the operator's request in session, quoted in section 1. Status `in-progress`. The contract and `src/app/commands.ts` were already changed by the T00 owner's session; `src/ui/devPage.ts`'s fake `UiCommands` was the one type error left in these paths.
+- [x] 2026-12-01T05:10Z MS code. `storage.ts`: `Settings.track`, `TRACK_NAMES`, `nextTrack`, loaded and saved by name. `copy.ts`: `SETUP_MUSIC`, `MUSIC_SYNTHWAVE`, `MUSIC_DARKSYNTH`, `MUSIC_NAMES`, `TRACK_ARIA`. `dom.ts`: the `setup-music` row with `music-synthwave` and `music-darksynth`, fourth of five; the card's `track` button in a new `div.mv-trackrow` with the MUSIC slider's label; `UiDom` gains `trackChoice`, `track`, `trackName`. `title.ts`: `TitleHandlers.track`, the two buttons among the arrow stops, `show` paints the row. `menu.ts`: `chooseTrack`, and the button's step; both go through one `setTrack`, which writes the setting, the button, `cmd.setMusicTrack`, the store and `settingsChanged`. `index.ts`: the title's handler, and `cmd.setMusicTrack(settings.track)` at mount after `setCrt`. `devPage.ts`: records `setMusicTrack`. `ui.css`: the option block is a flex line that wraps, three over two; the track row.
+- [x] 2026-12-01T05:13Z First whole `ui.spec.ts` with the new title and card: **348 passed, 23 failed**. 18 were rows that list, index or walk the option rows or count the card's Tab stops (E8); `storage:` compared the whole stored object; `a11y: roles and names` found two things labelled MUSIC (MS-S2); two were the dev server reloading under the test (MS-S4); and `geometry: toggles control, three columns` no longer found its overlap, which was a real fault in the new card (MS-S1).
+- [x] 2026-12-01T05:19Z **Fail-before**, the 40 rows `-g "music:"` as first written, against `HEAD`'s `src/ui` (`git stash push -m "MS fail-before" -- src/ui`, then `git stash pop`; `git status --short src/ui` the same eight files before and after, stash list empty): **40 failed, 0 passed.** `tests/unit/ui/storage.test.ts` on the same tree: 6 failed, the two MS-U1 rows and the four edited ones. `setup.test.ts`'s new row describes the new drawing to `arrowTarget`, which did not change, so it passes both ways and is not a fail-before.
+- [x] 2026-12-01T05:22Z After E8 and the new rows: whole `ui.spec.ts` **410 passed, 1 failed (3.9 m)**; the one was `input: real keyboard`, `Execution context was destroyed`, a reload (MS-S4), and it passed alone at once. `npm run check:task -- T08`: tsc 39 owned files 0 problems, eslint 0 errors 0 warnings, vitest 13 files exit 0, glsl 40 files 0 hits, PASS.
+- [x] 2026-12-01T05:27Z **Mutants, each restored by bytes** (`test-results/MS/mutants.py`, the 40 `music:` rows and the storage unit file): mount does not send the soundtrack, 12 rows fail; `chooseTrack` writes without a change, 1 (MS-A2); the title does not paint the row, 32; stored by number, 2 browser and 2 unit; the card's button does not tell the title, 6. A sixth, the slider's width floor put back, **passed all 52 rows** it was run against, so MS-A8 gained the 300 px row with its own control, which reads 15.2 px past the card with the floor back.
+- [x] 2026-12-01T05:30Z `contrast: title` now also measures MUSIC's label, its chosen button and its other one: at 1920x1080 12.41, 13.02 and 15.48 to 1; the 24 `contrast:` rows pass.
+- [x] 2026-12-01T05:32Z **Viewed.** `dev/ui.html` title at 1920x1080, 844x390, 667x375, 568x320, 600x700 and 320x568 (`test-results/MS/shots`, `final`, and the rows' `ms-title*.png`): under LAUNCH, a line of POV (wide, three buttons), HUD and SCREEN, then a line of MUSIC and FULL SCREEN in two halves, the two lines ending flush left and right; SYNTHWAVE filled cyan with dark type, DARKSYNTH plain, and the reverse after a tap. LAUNCH, BEST and the legend sit where they did. At 568x320 and 600x700 each label is a small cyan word over its buttons; at 320x568 five rows in one column. CRUISE at 1920x1080, 844x390 and 320x568 (`ms-cruise*.png`, `final`): MUSIC, the slider, then a bordered button reading SYNTHWAVE or DARKSYNTH, the same height as the row, ending where the SFX slider ends. The real app (`/`, port 5108, `test-results/MS/app`) at 1920x1080 and 844x390: the same over the live road; DARKSYNTH tapped, then LAUNCH, gave PLAY with stored `track` `darksynth` and the card reading DARKSYNTH, with no console error. What it sounded like was not observed here: no agent hears it (T07).
+- [x] 2026-12-01T05:35Z Final, on the tree as it stands: whole `ui.spec.ts` on `gpu`, port 5108, 412 rows, **410 passed, 2 failed (4.2 m); both failures were reloads (MS-S4), `layoutcost:` control and `contrast:` phone palette 5, and both passed alone, twice**. `check:task T08 PASS` again after it; `npm run plans:check` 0 problems. Not run by this task: the whole-repo `npm run check` (T07's files were mid-edit), `tests/e2e`, `tests/views`, `tests/forever`, `tests/art`, `tests/perf`, `test:software`. **Amendment MS closed, status `done`.** Not committed.
+
 ## 10. Surprises and discoveries
 
 All from 2026-11-05 scratchpad rehearsals on Chromium 1234. None has run against project code.
@@ -1428,6 +1469,15 @@ That rehearsal page had `touch-action: none` on `body`, so the drag rows hold on
 - **SS-S4. Contrast was measured against the light end only.** `measureContrast` took the background's 95th percentile, the worst case under light text. LAUNCH and a chosen option carry dark type on a light fill, where the worst case is the dark end; the helper now takes the 5th percentile when the text is darker than the median of what it sits on. A control row with light type on LAUNCH fails under the new rule.
 - **SS-S5. T13's A5 asserted the behaviour item 19 changes.** `tests/views/switch.spec.ts` held that C on the title changes nothing; it now holds that C steps the choice, the POV row shows it, and the road is still drawn with the chase camera.
 
+
+### Amendment MS
+
+- **MS-S1. A negative control found a fault no positive row did.** With the track button beside it, the MUSIC slider's label kept the range input's default 129 px as a floor, and at 320 px the card's controls were 6 px wider than the card (`toggle` labels 29.5 to 296.3, where the content box ends at 290). No geometry row failed. `geometry: toggles control, three columns` did, because its forced overlap no longer overlapped in the wider column. The slider's label now has basis and width 0, and MS-A8's 300 px row holds it, with a control.
+- **MS-S2. Two things on the page are named MUSIC.** The title's row is a group labelled MUSIC and the card's slider is labelled MUSIC, so `getByLabel('MUSIC')` matched two. They are never shown together, and each name is right where it is. The a11y row now asks the dialog for the slider by role.
+- **MS-S3. A line of three has no room for a side label below about 660 px.** At 568 px COCKPIT ran 5 px past its button, and at 600 px 0.9 px. From 561 to 660 px each label sits over its buttons, which costs 21 px of height (LAUNCH 136 to 115 at 568x320). `setupProblems` now checks every word against its button, since nowrap text overflows without moving any box.
+- **MS-S4. The dev server reloads the page when another task saves a file.** T07's work in `src/audio/**` ran beside this, and no whole run was free of it: five rows over three whole runs died with `Execution context was destroyed, most likely because of a navigation` (`layoutcost:` control twice, `contrast: popups over the game`, `input: real keyboard`, `contrast:` phone palette 5), and each passed alone at once. One run, stopped to add the contrast selectors, kept running beside its restart and wrote into the same log; the summary quoted in section 9 is the restart's own, the last in the file. A file-swap mutant of `ui.css` hit the same thing, so that mutant became a control inside its row.
+- **MS-S5. An aria snapshot is a subset match, and its keys are YAML.** The hand-written card snapshot passed without the new button, so the button was added to it, and a name with a colon needs the whole key quoted (`- 'button "Track: ..."': SYNTHWAVE`). With a wrong name in it the row fails.
+- **MS-S6. At 568x320 the card scrolls by 10 px (308 in 298).** The button adds no height (MS-A8 removes it and reads the same), so this is the card as it was; that size is not one of the spec's landscape phones, and it was not measured against `HEAD`.
 
 ## 11. Decision log
 
@@ -1646,6 +1696,20 @@ That rehearsal page had `touch-action: none` on `body`, so the drag rows hold on
 | SS-7 | No iPhone hint for full screen, where the City shows "Add to Home Screen" | Outside the request; the row is hidden there, as the CRUISE row is (FH-5) | 2026-12-01, T08 executor |
 | E7 | Expected-output edits to existing rows, no threshold moved. `ui.spec.ts`: `gesture:` rows press `LAUNCH_AT` or `PHONE_LAUNCH_AT` (new constants, guarded by two `setup:` rows) and Enter or Space where they pressed anywhere or key `a`; the drag row starts on LAUNCH; the tap-and-II row taps LAUNCH; `FIRST_SHOW.click` is `LAUNCH_AT`; `warmProblems` tabs from the last option shown; `contrast: title` measures LAUNCH's label and the rows (SS-S4); `app: fullscreen` and `rotate: behaviour` tap LAUNCH; amendment LH's rows A42 to A46 are replaced by the `setup:` rows. `tests/unit/ui/gesture.test.ts`: letters, digits and arrows move to the keys that do not launch | Each row leaned on a launch SS removes | 2026-12-01, T08 executor |
 
+
+### Amendment MS
+
+| Id | Decision | Why | Date, author |
+|---|---|---|---|
+| MS-1 | The selection is an amendment here; the soundtrack is T07's, and the contract the T00 owner's | The code is all in `src/ui/**`; SS, a change of the same kind, was an amendment here | 2026-12-01, T08 executor |
+| MS-2 | Five rows as three over two, a wrapping flex line with bases of 36, 26 and 26% and then 40 and 40%, in a block 72em wide (58em before) | A sixth grid cell would be empty, and a third line would push LAUNCH 53 px up a 390 px phone, onto the sun. Flex fills each line whatever is on it, so a MUSIC row left alone centres itself with no script | 2026-12-01, T08 executor |
+| MS-3 | Row order POV, HUD, SCREEN, MUSIC, FULL SCREEN | FULL SCREEN is the row that can be absent, so it is last, and its absence moves nothing else | 2026-12-01, T08 executor |
+| MS-4 | In the card, one button that steps, at the end of the MUSIC volume row, showing only the soundtrack's name | The card has no height for a row more on a landscape phone (FH's [P2], T13, T14). The camera is already a stepping button. The row's own label says MUSIC, so the button needs no label; a screen reader hears "Track: synthwave. Press for the next track." | 2026-12-01, T08 executor |
+| MS-5 | Stored as `track`, by name (`synthwave`, `darksynth`) | `music` is the volume and stays so; names read plainly in the stored object and survive a reordering of `MusicTrack`, as `cam` does | 2026-12-01, T08 executor |
+| MS-6 | No key for the soundtrack | The request asks for an option on the start screen; M is mute and C the camera, and a third letter would need a legend entry on a line that is full | 2026-12-01, T08 executor |
+| MS-7 | The first line's labels have a 4.8em column, the second line's and the one-column layout's 7.6em | POV, HUD and SCREEN are short; FULL SCREEN needs 7.6em and has half a line | 2026-12-01, T08 executor |
+| MS-8 | The UI says nothing about when a change is heard | The engine changes over at its next bar line (T07); the button and the row show the choice at once, which is the setting | 2026-12-01, T08 executor |
+| E8 | Expected-output edits to existing rows, no threshold moved. `ALL_ROWS` and SS-A1 name five rows; `pressedOf` indexes FULL SCREEN at 4 and the whole list gains `music-synthwave`; SS-A5's no-fullscreen rows keep four rows and walk to MUSIC; SS-A8's walks follow three over two, and one column has eleven Tab stops; the card's Tab cycles gain `track` after `music` (`a11y: the keyboard alone`, `fullscreen: desktop` (1), (3), (7), `review: FH`); `storage:` expects `track` in the stored object and steps the button; `a11y: roles and names` asks the dialog for the slider by role (MS-S2); the card's aria snapshot names the button (MS-S5); `contrast: title` measures the MUSIC row too. `tests/unit/ui/storage.test.ts`: the default and round-trip objects gain `track`, and the key count is nine | The rows described the title and card as SS left them; each still holds what it held, on the new drawing | 2026-12-01, T08 executor |
 
 ## 12. Contract change requests
 
@@ -1925,6 +1989,21 @@ Lessons:
 **Lesson.** A layout change needs a contrast row at the short shapes as well as the tall ones: SS-S2 was found by a row written for this amendment, and the existing title row at 1280x720 read 18 to 1 throughout.
 
 
+### Amendment MS
+
+**Result against Purpose items 21 to 24.** The title has a MUSIC row with SYNTHWAVE and DARKSYNTH; the five rows are drawn three over two and LAUNCH has not moved at 1920x1080 or 844x390, where rows pin its box, nor at any other size measured from 661 px wide up; the CRUISE card has a track button on the MUSIC row and is no taller; the two are one stored setting, sent at mount and on change. MS-U1 and MS-A1 to MS-A10 ran and passed, with fail-before, mutants and controls as section 9 records. Final whole `ui.spec.ts`, 412 rows: 410 passed, 2 failed (4.2 m); both failures were reloads (MS-S4), `layoutcost:` control and `contrast:` phone palette 5, and both passed alone, twice. No whole run was clean of reloads (MS-S4), so "every row passes" in MS-A10 rests on that run plus the two reruns, not on one run.
+
+**Gaps and not verified.**
+- **HC-MS1 is open:** nobody has seen or touched it on a real phone, tablet or monitor. Every image an agent viewed is headless Chromium on one RTX.
+- **Nothing here was heard.** This task proves the UI sends `setMusicTrack` with the right value at the right times, on the dev page's recorder and once on the real app by the stored setting and the card. Whether the music changes is T07's to prove.
+- The whole-repo `npm run check`, `tests/e2e`, `tests/views`, `tests/forever`, `tests/art`, the timing suites and `test:software` were not run by this task; T07's files were mid-edit beside it. `tests/e2e/lib/app.ts`'s `LAUNCH_AT` and `PHONE_LAUNCH_AT` were not changed, and the two rows that pin LAUNCH's box say they need not be.
+- LAUNCH is 21 px higher from 561 to 660 px wide, and 34 px higher in one column (a row more), than SS left it. No fixed gesture coordinate is used at those sizes.
+- At 568x320 the card scrolls by 10 px (MS-S6), not measured against `HEAD`.
+- A screen reader was not listened to. Roles and names are checked by Playwright's role queries and one aria snapshot.
+- The bundle was not rebuilt or weighed here.
+
+**Lesson.** Run the negative controls after a layout change, not only the positive rows: MS-S1 was a 6 px overflow that every geometry row passed and one control caught.
+
 ## 14. Revision notes
 
 - 2026-11-05T06:22Z Initial draft. No approved revisions.
@@ -1979,3 +2058,6 @@ Lessons:
 - 2026-12-01T04:00Z **Amendment SS** (setup options on the start screen; operator request, approved in session by four answers): opened, status `in-progress`. Purpose items 15 to 20, rows SS-A1 to SS-A10, HC-SS1. `owns` and `reads` unchanged.
 - 2026-12-01T04:45Z **Amendment SS** closed, status `done`: Progress, SS-S1 to SS-S5, SS-1 to SS-7, E7, Outcomes. Changed, inside `owns`: `src/ui/{copy,dom,gesture,index,menu,title}.ts`, `src/ui/setup.ts` (new), `src/ui/ui.css`, `tests/unit/ui/{gesture,setup}.test.ts`, `tests/visual/ui.spec.ts`, this plan. Outside `owns`, through their plans: `tests/e2e/**` (T10), `tests/views/**` (T13), `README.md` (T12); `architecture.md` and the ledger as DI-127. Not committed.
 - 2026-12-01T04:56Z The operator's review recorded, verbatim: "The start menu and shattering crystals look ge. Go ahead with the commit." Taken as the look approved. The device was not stated, so HC-SS1 stays open for the phone and the tablet. Commit authorized; a push was not asked for.
+- 2026-12-01T05:05Z **Amendment MS** (a MUSIC row on the start screen and a track button in the CRUISE card; operator request in session, for T07's amendment DS): opened, status `in-progress`. Purpose items 21 to 24, rows MS-U1 and MS-A1 to MS-A10, HC-MS1. `owns` and `reads` unchanged.
+- 2026-12-01T05:35Z **Amendment MS** closed, status `done`: Progress, MS-S1 to MS-S6, MS-1 to MS-8, E8, Outcomes. Changed, inside `owns`: `src/ui/{copy,devPage,dom,index,menu,storage,title}.ts`, `src/ui/ui.css`, `tests/unit/ui/{setup,storage}.test.ts`, `tests/visual/ui.spec.ts`, this plan. Stamps between the clock reads at 05:13Z, 05:22Z and 05:28Z are to within a few minutes. Nothing outside `owns`: the contract, `src/app/**`, `architecture.md`, `README.md` and the ledger are the T00 owner's session's, and `tests/e2e/lib/app.ts` needed no change. Not committed.
+- 2026-12-01T06:11Z **Amendment MS**: recorded in the ledger as DI-129, with T07's amendment DS; `architecture.md` §7.2 and `README.md` written by the orchestrator from this plan's facts. No change to this plan's rows or evidence.

@@ -5,6 +5,7 @@ import {
   Layer, SOURCES_PER_NOTE, createBarPattern, chordAt, padSources, patternFor, resumeSources, stepSources, worstResume,
   type BarPattern, type SectorMusic,
 } from '../../../src/audio/composer';
+import { darkChordAt, darkPatternFor } from '../../../src/audio/dark';
 import { createSequencer, type Sequencer, type VoiceSink } from '../../../src/audio/sequencer';
 import { BAR_S, CHORDS, STEP_S, padTonic } from '../../../src/audio/theory';
 
@@ -20,9 +21,14 @@ function prng(seed: number): () => number {
 
 interface Call { kind: string; t: number; now: number; layer?: number; midi?: number; bar?: number; pad0?: number; durS?: number }
 
-function recorder(state: { now: number }): { sink: VoiceSink; calls: Call[] } {
+/** DS: setTrack calls are kept apart from the notes, so the rows that count notes read as they did. */
+interface TrackCall { track: number; now: number; notesBefore: number }
+
+function recorder(state: { now: number }): { sink: VoiceSink; calls: Call[]; tracks: TrackCall[] } {
   const calls: Call[] = [];
+  const tracks: TrackCall[] = [];
   const sink: VoiceSink = {
+    setTrack(track) { tracks.push({ track, now: state.now, notesBefore: calls.length }); },
     oneShot(layer, t) { calls.push({ kind: 'oneShot', layer, t, now: state.now }); },
     bass(t, midi) { calls.push({ kind: 'bass', t, midi, now: state.now }); },
     padChord(t, p: Readonly<BarPattern>, durS) {
@@ -33,20 +39,21 @@ function recorder(state: { now: number }): { sink: VoiceSink; calls: Call[] } {
     arp(t, midi) { calls.push({ kind: 'arp', t, midi, now: state.now }); },
     lead(t, midi) { calls.push({ kind: 'lead', t, midi, now: state.now }); },
   };
-  return { sink, calls };
+  return { sink, calls, tracks };
 }
 
-function setup(o: { windowS?: number; beat?: number; sync?: number } = {}): {
-  clock: BeatClock; seq: Sequencer; calls: Call[]; state: { now: number };
+function setup(o: { windowS?: number; beat?: number; sync?: number; track?: number } = {}): {
+  clock: BeatClock; seq: Sequencer; calls: Call[]; tracks: TrackCall[]; state: { now: number };
 } {
   const clock = createBeatClock();
   anchorClock(clock, o.beat ?? 0, 0);
   const state = { now: 0 };
-  const { sink, calls } = recorder(state);
+  const { sink, calls, tracks } = recorder(state);
   const seq = createSequencer(clock, sink, o.windowS !== undefined ? { windowS: o.windowS } : {});
   seq.sync = o.sync ?? 16;
+  if (o.track !== undefined) seq.track = o.track;
   seq.restart(0);
-  return { clock, seq, calls, state };
+  return { clock, seq, calls, tracks, state };
 }
 
 function run(seq: Sequencer, state: { now: number }, from: number, to: number, dt = 0.025): void {
@@ -172,6 +179,7 @@ describe('A3 suspend and restart', () => {
 function sourceCounter(): { sink: VoiceSink; n: { v: number } } {
   const n = { v: 0 };
   const sink: VoiceSink = {
+    setTrack() { /* the count is the same in either score */ },
     oneShot(layer) { n.v += SOURCES_PER_NOTE[layer]!; },
     bass() { n.v += SOURCES_PER_NOTE[Layer.BASS]!; },
     padChord(_t, p: Readonly<BarPattern>) {
@@ -453,5 +461,173 @@ describe('A3 re-anchors and form', () => {
     expect(calls.filter((c) => c.kind === 'arp')).toHaveLength(0);
     run(seq, state, 2, 3);
     expect(calls.filter((c) => c.kind === 'arp').length).toBeGreaterThan(0);
+  });
+});
+
+// ---- DS (amendment DS): the wanted score comes into force at a bar line ----
+
+describe('DS-A3 track changes', () => {
+  // As in 'A3 sector changes': the form origin is START_BAR, so until a change relative bars are t / 2.4.
+  const START_BAR = 4;
+  const DARK = 1;
+
+  /** Runs 12 s, asking for `to` at changeAt. */
+  function changeRun(changeAt: number, to: number, from = 0): ReturnType<typeof setup> {
+    const r = setup({ sync: 16, beat: START_BAR * 4, track: from });
+    let done = false;
+    for (let t = 0; t <= 12; t += 0.025) {
+      if (!done && t >= changeAt) {
+        r.seq.track = to;
+        done = true;
+      }
+      r.state.now = t;
+      r.seq.tick(t);
+    }
+    return r;
+  }
+
+  for (let offset = 0; offset < 16; offset++) {
+    it(`a change ${offset} steps into a bar: the next bar line, a crash, the dark score from there, and no step lost`, () => {
+      const changeAt = BAR_S + offset * STEP_S;
+      const { seq, calls, tracks } = changeRun(changeAt, DARK);
+      expect(seq.stats.trackChanges).toBe(1);
+      expect(seq.activeTrack).toBe(DARK);
+      expect(tracks.map((x) => x.track)).toEqual([0, DARK]);
+      expect(tracks[0]!.notesBefore).toBe(0);
+
+      // The switch is the first bar line the walk reaches after the change: at most a bar and one window away.
+      const cut = tracks[1]!.notesBefore;
+      const switchT = Math.min(...calls.slice(cut).map((c) => c.t));
+      const switchBar = Math.round(switchT / BAR_S);
+      expect(Math.abs(switchT - switchBar * BAR_S)).toBeLessThan(1e-6);
+      expect(switchT).toBeGreaterThan(changeAt);
+      expect(switchT - changeAt).toBeLessThanOrEqual(BAR_S + 0.12 + 0.025 + 1e-6);
+      // setTrack came before every note of that bar, and after every note of the bars before it.
+      for (let i = 0; i < calls.length; i++) {
+        if (i < cut) expect(calls[i]!.t).toBeLessThan(switchT - 1e-9);
+        else expect(calls[i]!.t).toBeGreaterThanOrEqual(switchT - 1e-9);
+      }
+      expect(calls.some((c) => c.layer === Layer.CRASH && Math.abs(c.t - switchT) < 1e-6)).toBe(true);
+
+      // The form restarts in section A on that bar's phrase line, and the origin is still a multiple of 4.
+      const absBar = START_BAR + switchBar;
+      expect(seq.formOrigin).toBe(Math.floor(absBar / 4) * 4);
+      expect(seq.formOrigin % 4).toBe(0);
+      const pads = calls.filter((c) => c.kind === 'pad');
+      for (const c of pads) {
+        const dark = c.t >= switchT - 1e-9;
+        const chord = CHORDS[dark ? darkChordAt(c.bar!, 0) : chordAt(c.bar!, 0)]!;
+        expect(c.pad0, `pad at ${c.t}`).toBe(padTonic(0) + chord.pad[0]);
+        if (dark) expect(c.bar).toBe(START_BAR + Math.round(c.t / BAR_S) - seq.formOrigin);
+      }
+      expect(pads.find((c) => Math.abs(c.t - switchT) < 1e-6)!.bar).toBe(absBar % 4);
+
+      // The same walk with no change schedules exactly as many steps, none late and none skipped.
+      const plain = changeRun(Infinity, DARK);
+      expect(plain.seq.stats.trackChanges).toBe(0);
+      expect(seq.stats.scheduled).toBe(plain.seq.stats.scheduled);
+      expect(seq.stats.skipped).toBe(0);
+      expect(seq.stats.late).toBe(0);
+      expect(pads).toHaveLength(plain.calls.filter((c) => c.kind === 'pad').length);
+    });
+  }
+
+  it('a change asked for in the break starts the new score in section A, not in its break', () => {
+    const { seq, calls, state } = setup({ sync: 16, beat: START_BAR * 4 });
+    run(seq, state, 0, 24.5 * BAR_S);            // into form bar 24, the break's first bar
+    expect(seq.formOrigin).toBe(START_BAR);
+    seq.track = DARK;
+    run(seq, state, 24.5 * BAR_S + 0.025, 27 * BAR_S);
+    expect(seq.activeTrack).toBe(DARK);
+    // Absolute bar 29: the phrase line at or before it is 28, so this is bar 1 of the dark form.
+    expect(seq.formOrigin).toBe(28);
+    const from = 25 * BAR_S;
+    const pad = calls.find((c) => c.kind === 'pad' && Math.abs(c.t - from) < 1e-6)!;
+    expect(pad.bar).toBe(1);
+    expect(pad.pad0).toBe(padTonic(0) + CHORDS[darkChordAt(1, 0)]!.pad[0]);
+    // Section A at SYNC 16 kicks on every beat, and bar 1 has its pickup; a break bar would have one kick.
+    const kicks = calls.filter((c) => c.layer === Layer.KICK && c.t >= from - 1e-9 && c.t < from + BAR_S - 1e-9);
+    expect(kicks).toHaveLength(5);
+    // The bar before it was the first score's break: one kick.
+    expect(calls.filter((c) => c.layer === Layer.KICK && c.t >= from - BAR_S - 1e-9 && c.t < from - 1e-9)).toHaveLength(1);
+  });
+
+  it('the first start adopts the wanted score at once, with no change counted', () => {
+    const { seq, calls, tracks, state } = setup({ sync: 16, beat: START_BAR * 4, track: DARK });
+    run(seq, state, 0, 3);
+    expect(tracks).toEqual([{ track: DARK, now: 0, notesBefore: 0 }]);
+    expect(seq.stats.trackChanges).toBe(0);
+    expect(seq.activeTrack).toBe(DARK);
+    for (const c of calls.filter((x) => x.kind === 'pad')) {
+      expect(c.pad0).toBe(padTonic(0) + CHORDS[darkChordAt(c.bar!, 0)]!.pad[0]);
+    }
+    // And its bars are the dark composer's: the bass of bar 0 is what darkPatternFor writes.
+    const want = createBarPattern();
+    darkPatternFor(0, { index: 0, key: 0, fillNext: false, entered: false }, 16, want);
+    const wantBass: number[] = [];
+    for (let i = 0; i < want.count; i++) if (want.layer[i] === Layer.BASS) wantBass.push(want.midi[i]!);
+    expect(calls.filter((c) => c.kind === 'bass' && c.t < BAR_S - 1e-9).map((c) => c.midi)).toEqual(wantBass);
+  });
+
+  it('and back: a second change returns to the first score at the next bar line', () => {
+    const r = setup({ sync: 16, beat: START_BAR * 4 });
+    run(r.seq, r.state, 0, 1);
+    r.seq.track = DARK;
+    run(r.seq, r.state, 1.025, 6);
+    r.seq.track = 0;
+    run(r.seq, r.state, 6.025, 12);
+    expect(r.seq.stats.trackChanges).toBe(2);
+    expect(r.tracks.map((x) => x.track)).toEqual([0, DARK, 0]);
+    expect(r.seq.activeTrack).toBe(0);
+    const last = r.calls.filter((c) => c.kind === 'pad').pop()!;
+    expect(last.pad0).toBe(padTonic(0) + CHORDS[chordAt(last.bar!, 0)]!.pad[0]);
+  });
+
+  it('anything that is not the dark score is the first one, and asks for no change', () => {
+    for (const junk of [7, -1, NaN, 0.5, Infinity]) {
+      const { seq, tracks } = changeRun(1, junk);
+      expect(seq.stats.trackChanges, String(junk)).toBe(0);
+      expect(tracks.map((x) => x.track), String(junk)).toEqual([0]);
+    }
+    const { seq, tracks } = changeRun(1, 0, 7);
+    expect(tracks.map((x) => x.track)).toEqual([0]);
+    expect(seq.activeTrack).toBe(0);
+  });
+
+  it('chordAtStep sees a wanted score only past the current bar, as the cues need', () => {
+    const { seq, state } = setup({ sync: 16, beat: START_BAR * 4 });
+    run(seq, state, 0, 1);                       // inside relative bar 0, absolute bar 4
+    seq.track = DARK;
+    const here = START_BAR * 16 + 8;
+    const next = (START_BAR + 1) * 16;
+    expect(seq.chordAtStep(here)).toBe(chordAt(0, 0));
+    expect(seq.chordAtStep(next)).toBe(darkChordAt(1, 0));
+    run(seq, state, 1.025, 3);                   // past the bar line at 2.4 s
+    expect(seq.activeTrack).toBe(DARK);
+    expect(seq.chordAtStep(next + 4)).toBe(darkChordAt(1, 0));
+    expect(seq.chordAtStep(next + 16)).toBe(darkChordAt(2, 0));
+  });
+
+  it('a pending sector change still lands on its phrase line, by a fill, across a track change', () => {
+    const { seq, calls, state } = setup({ sync: 16, beat: START_BAR * 4 });
+    seq.zoneIndex = 0;
+    seq.zoneKey = 0;
+    run(seq, state, 0, 1);
+    seq.zoneIndex = 1;
+    seq.zoneKey = 7;
+    run(seq, state, 1.025, 3);
+    seq.track = DARK;                            // comes into force at relative bar 2, 4.8 s
+    run(seq, state, 3.025, 14);
+    expect(seq.stats.trackChanges).toBe(1);
+    expect(seq.stats.sectorChanges).toBe(1);
+    const sectorT = 4 * BAR_S;                   // the phrase line after the change, absolute bar 8
+    expect(calls.some((c) => c.layer === Layer.RISER && Math.abs(c.t - (sectorT - BAR_S)) < 1e-6)).toBe(true);
+    expect(calls.some((c) => c.layer === Layer.CRASH && Math.abs(c.t - sectorT) < 1e-6)).toBe(true);
+    for (const c of calls.filter((x) => x.kind === 'pad')) {
+      const dark = c.t >= 2 * BAR_S - 1e-9;
+      const moved = c.t >= sectorT - 1e-9;
+      const chord = CHORDS[dark ? darkChordAt(c.bar!, moved ? 1 : 0) : chordAt(c.bar!, 0)]!;
+      expect(c.pad0, `pad at ${c.t}`).toBe(padTonic(moved ? 7 : 0) + chord.pad[0]);
+    }
   });
 });

@@ -299,6 +299,7 @@ export function createRig(o: { record?: boolean } = {}): Rig {
     unlock() { return Promise.resolve(); },
     frame() { rec(r, 'audio.frame'); },
     setVolume() { /* commands only */ },
+    setTrack() { /* commands only */ },
     suspend() { /* lifecycle only */ },
     resume() { /* lifecycle only */ },
     dispose() { /* lifecycle only */ },
