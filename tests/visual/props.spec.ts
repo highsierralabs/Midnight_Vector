@@ -2146,3 +2146,290 @@ test.describe('chevron: side', () => {
     console.log(`A39 chase: ${rows.join(' | ')}`);
   });
 });
+
+// ---- Amendment SH: a taken shard leaves a burst. dev/props.html draws it only with ?shatter=1, as the app does under ?harness. ----
+
+test.describe('shatter', () => {
+  test.beforeEach(({ browserName }, info) => {
+    test.skip(browserName !== 'chromium' || info.project.name !== 'gpu', 'needs the 1080p gpu project');
+  });
+
+  /** The life in ticks, BURST_LIFE_TICKS: a burst spawned at tick 5 is live through tick 56 and gone at 57. */
+  const LIFE = 52;
+
+  test('A48: one more draw while a burst is live and none after, no link at the first burst, one more program', async ({ page }) => {
+    test.setTimeout(240_000);
+    // Programs and calls with every ring live, with and without the burst built.
+    const worst = async (shatter: boolean): Promise<{ calls: number; programs: number; built: boolean }> => {
+      await open(page, shatter ? { scene: 'worst', tier: 3, shatter: 1 } : { scene: 'worst', tier: 3 });
+      return page.evaluate(() => {
+        const P = window.__props!;
+        const shell = P.shell;
+        const at = { chunk: 1000, local: 0 };
+        shell.frameAt(0, { at, tick: 0 });
+        const on = shell.stats();
+        shell.setLayerVisible('props', false);
+        shell.frameAt(0, { at, tick: 0 });
+        const off = shell.stats();
+        return { calls: on.calls - off.calls, programs: on.programs, built: P.debug!.burst().built };
+      });
+    };
+    await open(page, { props: 0, tier: 3, scene: 'worst' });
+    const programsWithout = await page.evaluate(() => {
+      window.__props!.shell.frameAt(0, { at: { chunk: 1000, local: 0 }, tick: 0 });
+      return window.__props!.shell.stats().programs;
+    });
+    const plain = await worst(false);
+    const withBurst = await worst(true);
+    console.log(`A48 worst case: without shatter ${plain.calls} calls, ${plain.programs - programsWithout} layer programs, built ${plain.built}; with ${withBurst.calls} calls, ${withBurst.programs - programsWithout} layer programs, built ${withBurst.built}`);
+    expect(plain.built).toBe(false);
+    expect(withBurst.built).toBe(true);
+    // No burst live: the layer's 42 calls, with the burst built or not.
+    expect(plain.calls).toBe(42);
+    expect(withBurst.calls).toBe(42);
+    expect(withBurst.programs - plain.programs).toBe(1);
+    expect(withBurst.programs - programsWithout).toBeLessThanOrEqual(8);
+
+    // One shard, taken: calls and links through the life and past it.
+    const run = async (shatter: boolean): Promise<{ base: number; perTick: number[]; after: number; links: number; live: number[]; spawned: number; hides: number }> => {
+      // Post on, as in the app: boot's precompile links each program for the composer's target, and with post=off a mesh first shown
+      // later links once more for the canvas's colour space, the cockpit's too (Agents.md, three.js, Programs).
+      await open(page, shatter ? { ship: 0, scene: 'one', tier: 2, shatter: 1 } : { ship: 0, scene: 'one', tier: 2 });
+      return page.evaluate((life) => {
+        const P = window.__props!;
+        const shell = P.shell;
+        const at = { chunk: 1000, local: 0 };
+        const SHARD = 1;
+        P.sheetWorld!.select({ source: 'item', kind: 0, place: { at, distance: 20, x: -6, y: 8, radius: 2.5, seed: 0.1, twin: { dx: 12, dz: 2 } } });
+        const frame = (tick: number, events?: { kind: 1; x: number; y: number; value: number; chunk: number; index: number }[]): number => {
+          shell.frameAt(0, events ? { at, tick, bend: { a: 0, c: 0 }, events } : { at, tick, bend: { a: 0, c: 0 } });
+          return shell.stats().calls;
+        };
+        frame(5);
+        shell.rebuild();
+        const base = frame(5);
+        // From here on nothing may link: the burst's program was linked at boot with the rest.
+        let links = 0;
+        const proto = WebGL2RenderingContext.prototype;
+        const original = proto.linkProgram;
+        proto.linkProgram = function linkProgram(this: WebGL2RenderingContext, program: WebGLProgram): void {
+          links++;
+          original.call(this, program);
+        };
+        const perTick: number[] = [];
+        const live: number[] = [];
+        perTick.push(frame(5, [{ kind: SHARD, x: 0, y: 0, value: 1, chunk: 1000, index: 1 }]));
+        live.push(P.debug!.burst().live);
+        for (let t = 6; t < 5 + life; t++) {
+          perTick.push(frame(t));
+          live.push(P.debug!.burst().live);
+        }
+        const after = frame(5 + life);
+        live.push(P.debug!.burst().live);
+        // A second burst, from the other shard, after the first has gone.
+        perTick.push(frame(6 + life, [{ kind: SHARD, x: 0, y: 0, value: 1, chunk: 1000, index: 0 }]));
+        proto.linkProgram = original;
+        return { base, perTick, after, links, live, spawned: P.debug!.burst().spawned, hides: P.debug!.counts().hides };
+      }, LIFE);
+    };
+    const on = await run(true);
+    const calls = [...new Set(on.perTick)];
+    console.log(`A48 one shard, shatter=1: base ${on.base} calls; ${on.perTick.length} frames in two lives at ${JSON.stringify(calls)} calls; after ${on.after}; links ${on.links}; live ${on.live[0]} .. ${on.live[on.live.length - 2]} then ${on.live[on.live.length - 1]}; spawned ${on.spawned}, hides ${on.hides}`);
+    // The event frame hides one of the two shards' draws' worth of nothing: the ring still draws, so the count moves only by the burst.
+    expect(calls).toEqual([on.base + 1]);
+    expect(on.perTick.length).toBe(LIFE + 1);
+    expect(on.after).toBe(on.base);
+    expect(on.links).toBe(0);
+    expect(on.live.slice(0, -1).every((n) => n === 1)).toBe(true);
+    expect(on.live[on.live.length - 1]).toBe(0);
+    expect(on.spawned).toBe(2);
+    expect(on.hides).toBe(2);
+
+    // The control, and the default: without ?shatter=1 the same events add no call and build nothing.
+    const off = await run(false);
+    console.log(`A48 control, no shatter: base ${off.base}, in the life ${JSON.stringify([...new Set(off.perTick)])}, after ${off.after}, spawned ${off.spawned}, hides ${off.hides}`);
+    expect([...new Set(off.perTick)]).toEqual([off.base]);
+    expect(off.after).toBe(off.base);
+    expect(off.spawned).toBe(0);
+    expect(off.hides).toBe(2);
+  });
+
+  test('A49: the burst is in the frame through its life and gone after it, and smaller under reduced motion', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page, { post: 'off', ship: 0, scene: 'one', tier: 2, shatter: 1 });
+    const out = await page.evaluate((life) => {
+      const P = window.__props!;
+      const shell = P.shell;
+      shell.setLayerVisible('sky', false);
+      const gl = shell.ctx.renderer.getContext();
+      const w = gl.drawingBufferWidth;
+      const h = gl.drawingBufferHeight;
+      const at = { chunk: 1000, local: 0 };
+      const SHARD = 1;
+      const place = { at, distance: 20, x: -6, y: 8, radius: 2.5, seed: 0.1, twin: { dx: 12, dz: 2 } };
+      type Events = { kind: 1; x: number; y: number; value: number; chunk: number; index: number }[];
+      const grab = (tick: number, reducedMotion: boolean, events?: Events): Uint8Array => {
+        const o = { at, tick, bend: { a: 0, c: 0 }, reducedMotion };
+        shell.frameAt(0, events ? { ...o, events } : o);
+        return shell.pixels().slice();
+      };
+      const diff = (a: Uint8Array, b: Uint8Array): number => {
+        let n = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+        return n;
+      };
+      /** Lit pixels left and right of the middle, and the lit box's width on the right, where the taken shard was. */
+      const lit = (px: Uint8Array): { left: number; right: number; width: number } => {
+        let left = 0;
+        let right = 0;
+        let x0 = w;
+        let x1 = -1;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            if (px[i]! + px[i + 1]! + px[i + 2]! > 24) {
+              if (x < w / 2) left++;
+              else { right++; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+            }
+          }
+        }
+        return { left, right, width: x1 >= x0 ? x1 - x0 + 1 : 0 };
+      };
+      const TICKS = [5, 12, 26, 44];
+      const HIT: Events = [{ kind: SHARD, x: 0, y: 0, value: 1, chunk: 1000, index: 1 }];
+      const pass = (reducedMotion: boolean) => {
+        P.sheetWorld!.select({ source: 'item', kind: 0, place });
+        shell.frameAt(0, { at, tick: 5, bend: { a: 0, c: 0 } });
+        shell.rebuild();
+        const before = lit(grab(5, reducedMotion));
+        // The life: the event at tick 5, then three later ages.
+        const burst = TICKS.map((t, k) => grab(t, reducedMotion, k === 0 ? HIT : undefined));
+        const liveAtEnd = P.debug!.burst().live;
+        const gone = grab(5 + life, reducedMotion);
+        const liveAfter = P.debug!.burst().live;
+        // The same ticks again. The tick goes backwards, which clears the pool, and the shard stays hidden: the frame with no burst.
+        const plain = TICKS.map((t) => grab(t, reducedMotion));
+        const plainAgain = TICKS.map((t) => grab(t, reducedMotion));
+        const goneRef = grab(5 + life, reducedMotion);
+        return {
+          before,
+          rows: TICKS.map((t, k) => ({ tick: t, bytes: diff(burst[k]!, plain[k]!), self: diff(plain[k]!, plainAgain[k]!), burst: lit(burst[k]!), plain: lit(plain[k]!) })),
+          goneBytes: diff(gone, goneRef), liveAtEnd, liveAfter,
+        };
+      };
+      return { full: pass(false), reduced: pass(true) };
+    }, LIFE);
+    for (const [name, r] of [['full', out.full], ['reduced', out.reduced]] as const) {
+      console.log(`A49 ${name}: both shards lit ${JSON.stringify(r.before)}; ${r.rows.map((x) => `tick ${x.tick}: ${x.bytes} bytes (self ${x.self}), burst side lit ${x.burst.right} px ${x.burst.width} wide, without ${x.plain.right}`).join('; ')}; after the life ${r.goneBytes} bytes, live ${r.liveAtEnd} then ${r.liveAfter}`);
+      expect(r.before.left).toBeGreaterThan(0);
+      expect(r.before.right).toBeGreaterThan(0);
+      for (const x of r.rows) {
+        // The comparison is not measuring noise, the shard is hidden with or without the burst, and the burst is there.
+        expect(x.self, `tick ${x.tick} self`).toBe(0);
+        expect(x.plain.right, `tick ${x.tick}: the taken shard is hidden`).toBe(0);
+        expect(x.plain.left, `tick ${x.tick}: the other shard still draws`).toBeGreaterThan(0);
+        expect(x.burst.left, `tick ${x.tick}: the burst leaves the other shard alone`).toBe(x.plain.left);
+        expect(x.bytes, `tick ${x.tick}`).toBeGreaterThan(500);
+        expect(x.burst.right, `tick ${x.tick}`).toBeGreaterThan(100);
+      }
+      expect(r.liveAtEnd).toBe(1);
+      expect(r.liveAfter).toBe(0);
+      expect(r.goneBytes).toBe(0);
+    }
+    // It spreads: wider at tick 26 than on the event's frame. And reduced motion is the smaller burst.
+    const wide = (r: typeof out.full, k: number): number => r.rows[k]!.burst.width;
+    expect(wide(out.full, 2)).toBeGreaterThan(1.5 * wide(out.full, 0));
+    expect(wide(out.reduced, 2)).toBeLessThan(0.6 * wide(out.full, 2));
+  });
+
+  test('A51: looked at, six frames across the life in chase, cockpit and nose, on two palettes', async ({ page }, info) => {
+    test.setTimeout(240_000);
+    await open(page, { scene: 'one', tier: 3, shatter: 1 });
+    const strips = await page.evaluate((life) => {
+      const P = window.__props!;
+      const shell = P.shell;
+      const at = { chunk: 1000, local: 0 };
+      const SHARD = 1;
+      P.debug!.setShipVisible(true);
+      // The ship at x 0, y 6, and a shard it has just reached, up and to the right of its centre line, inside the pickup reach.
+      const sim = { x: 0, prevX: 0, y: 6, prevY: 6, speed: 100 };
+      const place = { at, distance: 14, x: 1.5, y: 7, radius: 2.5, seed: 0.1 };
+      const cams = [
+        { name: 'chase', cam: { mode: 0 as const, ahead: 0, cockpitIn: 0 }, camX: 0, camY: 7 },
+        { name: 'cockpit', cam: { mode: 1 as const, ahead: 14, cockpitIn: 1 }, camX: 0, camY: 6.5 },
+        { name: 'nose', cam: { mode: 2 as const, ahead: 16.2, cockpitIn: 0 }, camX: 0, camY: 6.05 },
+      ];
+      // Ages .02, .13, .29, .48, .67 and .87 of the life.
+      const ticks = [6, 12, 20, 30, 40, 50].map((t) => 5 + Math.round(((t - 5) * life) / 52));
+      const out: { name: string; png: string }[] = [];
+      for (const palette of [0, 3]) {
+        for (const c of cams) {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1920;
+          canvas.height = 720;
+          const g = canvas.getContext('2d')!;
+          const o = { at, palette, bend: { a: 0, c: 0 }, sim, cam: c.cam, camX: c.camX, camY: c.camY };
+          P.sheetWorld!.select({ source: 'item', kind: 0, place });
+          shell.frameAt(0, { ...o, tick: 5 });
+          shell.rebuild();
+          shell.frameAt(0, { ...o, tick: 5, events: [{ kind: SHARD, x: 0, y: 0, value: 1, chunk: 1000, index: 0 }] });
+          for (let k = 0; k < ticks.length; k++) {
+            shell.frameAt(0, { ...o, tick: ticks[k]! });
+            const r = shell.ctx.renderer.domElement;
+            // Chase: the middle half of the frame, where the ship is, at full size. First person: the whole frame.
+            if (c.name === 'chase') g.drawImage(r, r.width * 0.25, r.height * 0.3, r.width * 0.5, r.height * 0.5, (k % 3) * 640, Math.floor(k / 3) * 360, 640, 360);
+            else g.drawImage(r, 0, 0, r.width, r.height, (k % 3) * 640, Math.floor(k / 3) * 360, 640, 360);
+          }
+          out.push({ name: `sh-${c.name}-p${palette}.png`, png: canvas.toDataURL('image/png') });
+        }
+      }
+      return out;
+    }, LIFE);
+    for (const s of strips) savePng(info, s.name, s.png);
+    expect(strips.length).toBe(6);
+  });
+});
+
+test.describe('shatter: software', () => {
+  test.beforeEach(({ browserName }, info) => {
+    test.skip(browserName !== 'chromium' || info.project.name !== 'software', 'software rasterizer only');
+  });
+
+  test('A52: the burst\'s program compiles and draws at tier 0 on SwiftShader', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page, { post: 'off', ship: 0, scene: 'one', tier: 0, shatter: 1 });
+    const out = await page.evaluate(() => {
+      const P = window.__props!;
+      const shell = P.shell;
+      shell.setLayerVisible('sky', false);
+      const at = { chunk: 1000, local: 0 };
+      const SHARD = 1;
+      P.sheetWorld!.select({ source: 'item', kind: 0, place: { at, distance: 20, x: 6, y: 8, radius: 2.5, seed: 0.1 } });
+      const frame = (tick: number, events?: { kind: 1; x: number; y: number; value: number; chunk: number; index: number }[]): Uint8Array => {
+        shell.frameAt(0, events ? { at, tick, bend: { a: 0, c: 0 }, events } : { at, tick, bend: { a: 0, c: 0 } });
+        return shell.pixels().slice();
+      };
+      const lit = (px: Uint8Array): number => {
+        let n = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i]! + px[i + 1]! + px[i + 2]! > 24) n++;
+        return n;
+      };
+      frame(5);
+      shell.rebuild();
+      const shard = lit(frame(5));
+      frame(5, [{ kind: SHARD, x: 0, y: 0, value: 1, chunk: 1000, index: 0 }]);
+      const burst = lit(frame(16));
+      const live = P.debug!.burst().live;
+      const gone = lit(frame(60));
+      return { shard, burst, live, gone, built: P.debug!.burst().built, errors: [...shell.shaderErrors], renderer: shell.rendererInfo().renderer };
+    });
+    console.log(`A52 ${out.renderer}: shard ${out.shard} lit px, burst at tick 16 ${out.burst}, live ${out.live}, after the life ${out.gone}; shader errors ${out.errors.length}`);
+    expect(out.renderer).toMatch(/SwiftShader/i);
+    expect(out.errors).toEqual([]);
+    expect(out.built).toBe(true);
+    expect(out.shard).toBeGreaterThan(0);
+    expect(out.burst).toBeGreaterThan(20);
+    expect(out.live).toBe(1);
+    expect(out.gone).toBe(0);
+  });
+});

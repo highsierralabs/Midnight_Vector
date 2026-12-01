@@ -12,12 +12,12 @@ function parse(search: string): { p: ReturnType<typeof parseParams>; warns: stri
 describe('parseParams', () => {
   it('defaults: seed DEFAULT_SEED, aperiodic, no harness, no tier, no warning', () => {
     const { p, warns } = parse('');
-    expect(p).toEqual({ seed: DEFAULT_SEED, harness: false, period: 0, tier: null, crt: null });
+    expect(p).toEqual({ seed: DEFAULT_SEED, harness: false, period: 0, tier: null, crt: null, shatter: true });
     expect(warns).toEqual([]);
   });
 
   it('?harness gives period 1024; ?harness&period=0 is aperiodic; ?period=n is honoured under harness', () => {
-    expect(parse('?harness').p).toEqual({ seed: DEFAULT_SEED, harness: true, period: 1024, tier: null, crt: false });
+    expect(parse('?harness').p).toEqual({ seed: DEFAULT_SEED, harness: true, period: 1024, tier: null, crt: false, shatter: false });
     expect(parse('?harness&period=0').p.period).toBe(0);
     expect(parse('?harness&period=2048').p.period).toBe(2048);
     expect(parse('?harness&period=8').p.period).toBe(8);
@@ -70,7 +70,7 @@ describe('parseParams', () => {
 
   it('combines every switch', () => {
     const { p, warns } = parse('?harness&period=0&seed=11&tier=2&crt=1');
-    expect(p).toEqual({ seed: 11, harness: true, period: 0, tier: 2, crt: true });
+    expect(p).toEqual({ seed: 11, harness: true, period: 0, tier: 2, crt: true, shatter: false });
     expect(warns).toEqual([]);
   });
 
@@ -90,6 +90,27 @@ describe('parseParams', () => {
       expect(plain.warns.length).toBe(1);
       const harness = parse(`?harness&crt=${encodeURIComponent(bad)}`);
       expect(harness.p.crt).toBe(false);
+      expect(harness.warns.length).toBe(1);
+    });
+  }
+
+  it('T05 amendment SH: ?shatter=0|1 forces the burst in any mode; ?harness alone turns it off; absent otherwise it is on', () => {
+    expect(parse('').p.shatter).toBe(true);
+    expect(parse('?shatter=1').p.shatter).toBe(true);
+    expect(parse('?shatter=0').p.shatter).toBe(false);
+    expect(parse('?harness').p.shatter).toBe(false);
+    expect(parse('?harness&shatter=1').p.shatter).toBe(true);
+    expect(parse('?harness&shatter=0').p.shatter).toBe(false);
+    expect(parse('?harness&shatter=1').warns).toEqual([]);
+  });
+
+  for (const bad of ['2', 'on', '', 'true', '01']) {
+    it(`T05 amendment SH: ?shatter=${JSON.stringify(bad)} warns once and is ignored`, () => {
+      const plain = parse(`?shatter=${encodeURIComponent(bad)}`);
+      expect(plain.p.shatter).toBe(true);
+      expect(plain.warns.length).toBe(1);
+      const harness = parse(`?harness&shatter=${encodeURIComponent(bad)}`);
+      expect(harness.p.shatter).toBe(false);
       expect(harness.warns.length).toBe(1);
     });
   }

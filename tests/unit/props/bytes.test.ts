@@ -7,6 +7,7 @@ import { InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferA
 import { describe, expect, it } from 'vitest';
 import type { RenderContext } from '../../../src/contracts/index';
 import { createSharedUniforms } from '../../../src/core/uniforms';
+import { BURST_INST_STRIDE, BURST_INSTANCES } from '../../../src/render/props/burst';
 import { createPropsLayer } from '../../../src/render/props/layer';
 import { RING_PLAN } from '../../../src/render/props/plan';
 import { INST_STRIDE } from '../../../src/render/props/ring';
@@ -14,6 +15,8 @@ import { createFakeWorld } from '../../../src/testing/fakeWorld';
 
 const CEILING = 0.2 * 1024 * 1024;
 const INSTANCES = RING_PLAN.reduce((s, p) => s + p.cap, 0);
+/** Amendment SH: the shard burst's static buffer, 16 B per instance, on the one mesh the default layer adds for it. */
+const BURST_BYTES = BURST_INSTANCES * BURST_INST_STRIDE * 4;
 
 type AnyAttribute = BufferAttribute | InterleavedBufferAttribute;
 
@@ -52,9 +55,9 @@ function instanceBytes(root: Object3D): { audit: number; gl: number; attributes:
   return out;
 }
 
-function attachedLayer(): Scene {
+function attachedLayer(shatter: boolean): Scene {
   const scene = new Scene();
-  const layer = createPropsLayer();
+  const layer = createPropsLayer({ shatter });
   // attach reads only world, shared and scene; no GL is touched until a render.
   const ctx = { renderer: null, scene, camera: new PerspectiveCamera(), shared: createSharedUniforms(), world: createFakeWorld() } as unknown as RenderContext;
   layer.attach(ctx);
@@ -63,11 +66,21 @@ function attachedLayer(): Scene {
 
 describe('A9b instance attribute bytes (D-006)', () => {
   it('counts each GL buffer once, at 48 B per instance, within section 9.3', () => {
-    const r = instanceBytes(attachedLayer());
+    const r = instanceBytes(attachedLayer(false));
     console.log(`A9b instances ${INSTANCES}: audit ${r.audit} B in ${r.attributes} attributes, GL ${r.gl} B in ${r.buffers} buffers, ceiling ${CEILING}`);
     expect(r.gl).toBe(INSTANCES * INST_STRIDE * 4);
     expect(r.audit).toBe(r.gl);
     expect(r.buffers).toBe(RING_PLAN.length);
+    expect(r.audit).toBeLessThanOrEqual(CEILING);
+  });
+
+  it('amendment SH: with the burst the layer has one more buffer, of 16 B per instance, and stays within section 9.3', () => {
+    const r = instanceBytes(attachedLayer(true));
+    console.log(`A9b with the burst: audit ${r.audit} B in ${r.attributes} attributes, GL ${r.gl} B in ${r.buffers} buffers, of which the burst ${BURST_BYTES}`);
+    expect(BURST_BYTES).toBe(1664);
+    expect(r.gl).toBe(INSTANCES * INST_STRIDE * 4 + BURST_BYTES);
+    expect(r.audit).toBe(r.gl);
+    expect(r.buffers).toBe(RING_PLAN.length + 1);
     expect(r.audit).toBeLessThanOrEqual(CEILING);
   });
 

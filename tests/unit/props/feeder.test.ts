@@ -280,6 +280,22 @@ describe('hideItem', () => {
     expect(f.hideFloat).toBe(1 * INST_STRIDE + INST_KEEP);
   });
 
+  it('amendment SH: reports where the hidden record was, in one array, and zeroes it on a miss', () => {
+    const f = createFeeder(world, RING_PLAN);
+    f.rebuild(5);
+    const at = f.hideAt;
+    f.hideItem(10, 1);
+    expect(Array.from(f.hideAt)).toEqual([1, 6]);
+    f.hideItem(10, 0);
+    expect(Array.from(f.hideAt)).toEqual([0, 6]);
+    // A miss leaves no stale place behind, and the array is the same one each time.
+    f.hideItem(10, 1);
+    f.hideItem(4000, 0);
+    expect(f.hideRing).toBe(-1);
+    expect(Array.from(f.hideAt)).toEqual([0, 0]);
+    expect(f.hideAt).toBe(at);
+  });
+
   it('ignores an unknown row and an unfed record, without throwing', () => {
     const f = createFeeder(world, RING_PLAN);
     f.rebuild(5);

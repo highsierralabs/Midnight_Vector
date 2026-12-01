@@ -18,7 +18,7 @@ function walk(dir: string): string[] {
 
 const FILES = walk(ROOT);
 const STOCK = /\b(?:Box|Sphere|Cone|Cylinder|Plane|Torus|TorusKnot|Circle|Ring|Lathe|Tube|Capsule|Dodecahedron|Icosahedron|Octahedron|Tetrahedron|Polyhedron|Extrude|Shape|Wireframe|Edges)Geometry\b/;
-const PURE = ['plan', 'ring', 'feeder', 'density', 'builders', 'shapes', 'archetypes', 'items', 'ship'];
+const PURE = ['plan', 'ring', 'feeder', 'density', 'builders', 'shapes', 'archetypes', 'items', 'ship', 'burst'];
 
 function stripped(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');

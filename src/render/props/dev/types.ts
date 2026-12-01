@@ -1,7 +1,7 @@
 // The structural view of T00's shell and fake world, because src/render/props may not import src/testing under T00's lint
 // rules. dev/props.html hands the real ones to bootPropsDev. Never imported by the layer.
 import type {
-  DebugMode, Ev, FeelState, HeroMode, LayerName, PostStack, RenderContext, RenderLayer, SimState, Tier, Travel, WorldSource, ZoneState,
+  CamMode, DebugMode, Ev, FeelState, HeroMode, LayerName, PostStack, RenderContext, RenderLayer, SimState, Tier, Travel, WorldSource, ZoneState,
 } from '../../../contracts/index';
 import type { PropsDebug } from '../layer';
 import type { SheetApi } from './sheet';
@@ -13,6 +13,8 @@ export interface FrameOptions {
   bend?: { a: number; c: number }; feel?: Partial<FeelState>; sim?: Partial<SimState>;
   tier?: Tier; reducedMotion?: boolean; events?: readonly ScriptedEventLike[]; world?: WorldSource;
   camX?: number; camY?: number;
+  /** T13: the camera of the frame. ahead is FrameView.camAhead. */
+  cam?: { mode: CamMode; ahead: number; cockpitIn: number };
   zone?: Partial<Pick<ZoneState, 'index' | 'biomeA' | 'biomeB' | 'biomeMix' | 'heroA' | 'heroB' | 'heroMix' | 'dayPhase'>>;
 }
 export interface ShellLike {

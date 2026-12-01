@@ -1,13 +1,16 @@
-// The ShaderMaterial families: at most 7 programs. Normal, mirror (BackSide), additive, CUTOUT (the only one with discard,
-// used by CASSETTE alone), ship body, ship glow and, since T13, the cockpit, which has its own small pair of shaders. Every per-ring value is a uniform, not a define, so rings share programs and
+// The ShaderMaterial families: at most 8 programs. Normal, mirror (BackSide), additive, CUTOUT (the only one with discard,
+// used by CASSETTE alone), ship body, ship glow since T13 the cockpit, and since amendment SH the shard burst, each with its own small pair of shaders. Every per-ring value is a uniform, not a define, so rings share programs and
 // nothing recompiles when a tier changes. Shared uniforms are spread by reference. Never clone a material here.
 import { AdditiveBlending, BackSide, DoubleSide, FrontSide, ShaderMaterial, type IUniform } from 'three';
 import { RenderOrder, SHIP_FORWARD, TRAFFIC_FADE, type SharedUniforms } from '../../contracts/index';
 import { COMMON_FRAG, COMMON_VERT } from '../../contracts/glsl';
 import { COCKPIT_EYE_Y, COCKPIT_HUB, COCKPIT_WHEEL_PULL, COCKPIT_WHEEL_TURN } from '../../core/cockpit';
 import { Look, Motion, type LookDef } from './archetypes';
+import { BURST_CHIPS, BURST_DEAD, BURST_SLOT_STRIDE, BURST_SLOTS } from './burst';
 import { COCKPIT_EDGE_W, COCKPIT_ZOOM } from './cockpit';
 import { SHIP_HALF_LENGTH } from './ship';
+import burstFragSource from './glsl/burst.frag.glsl?raw';
+import burstVertSource from './glsl/burst.vert.glsl?raw';
 import cockpitFragSource from './glsl/cockpit.frag.glsl?raw';
 import cockpitVertSource from './glsl/cockpit.vert.glsl?raw';
 import neonSource from './glsl/neon.glsl?raw';
@@ -233,6 +236,56 @@ export function cockpitMaterial(shared: SharedUniforms, cockpit: CockpitUniforms
     depthTest: false,
     depthWrite: false,
     transparent: true,
+    side: DoubleSide,
+  });
+}
+
+/**
+ * Amendment SH: the burst's look, as GLSL constants. Lengths in u. RADIUS is how far the farthest chip flies, DEEP the spread
+ * along the view, DROP how far a chip falls by the end, CHIP a chip's half length, and RING_0 to RING_1 the ring's half size
+ * as it opens and RING_W its line's half width. The four L values are emit levels on section 6.7's scale: a chip's body and rim, the ring and the first core.
+ */
+export const BURST_LOOK = {
+  RADIUS: 3.6, DEEP: 2.4, DROP: 1.1, CHIP: 0.62, RING_0: 0.7, RING_1: 2.3, RING_W: 0.07,
+  BODY_L: 1.0, RIM_L: 2.4, RING_L: 1.4, CORE_L: 2.2,
+} as const;
+
+export function burstConstants(): string {
+  const f = (n: number): string => n.toFixed(5);
+  let out = `#define BURST_SLOTS ${BURST_SLOTS}\n#define BURST_CHIPS ${f(BURST_CHIPS)}\n`;
+  for (const key of Object.keys(BURST_LOOK) as (keyof typeof BURST_LOOK)[]) out += `#define BURST_${key} ${f(BURST_LOOK[key])}\n`;
+  return out;
+}
+
+export interface BurstUniforms {
+  /** Per slot: x, y, depth ahead of the camera plane, age or BURST_DEAD. Written by writeBursts. */
+  uBurst: { value: Float32Array };
+  /** Per slot, the pool's own seed array. */
+  uBurstSeed: { value: Float32Array };
+  /** The radius' scale, and 1 or 0 for the tumble. */
+  uBurstStyle: { value: Float32Array };
+}
+
+export function createBurstUniforms(seed: Float32Array): BurstUniforms {
+  const slots = new Float32Array(BURST_SLOTS * BURST_SLOT_STRIDE);
+  for (let i = 0; i < BURST_SLOTS; i++) slots[i * BURST_SLOT_STRIDE + 3] = BURST_DEAD;
+  return { uBurst: { value: slots }, uBurstSeed: { value: seed }, uBurstStyle: { value: Float32Array.of(1, 1) } };
+}
+
+/**
+ * Amendment SH: the burst's one program. Additive and in the transparent list with the beams, so it draws over the floor,
+ * tests depth, so the ship's hull and a prop in front cover it, and writes none.
+ */
+export function burstMaterial(shared: SharedUniforms, burst: BurstUniforms): ShaderMaterial {
+  return new ShaderMaterial({
+    name: 'props-burst',
+    vertexShader: burstConstants() + COMMON_VERT + burstVertSource,
+    fragmentShader: burstConstants() + COMMON_FRAG + neonSource + burstFragSource,
+    uniforms: { ...shared, ...burst } as unknown as Record<string, IUniform>,
+    depthTest: true,
+    depthWrite: false,
+    transparent: true,
+    blending: AdditiveBlending,
     side: DoubleSide,
   });
 }

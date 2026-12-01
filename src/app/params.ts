@@ -11,6 +11,8 @@ export interface AppParams {
   readonly tier: Tier | null;
   /** T14. ?crt=0|1 forces the CRT screen over the player's choice. Under ?harness with no ?crt, false. null: the player's choice. */
   readonly crt: boolean | null;
+  /** T05 amendment SH. ?shatter=0|1: a taken shard leaves a burst. True, except under ?harness with no ?shatter, where it is false. */
+  readonly shatter: boolean;
 }
 
 export const HARNESS_PERIOD = 1024;
@@ -18,6 +20,7 @@ const INT = /^-?\d+$/;
 const NON_NEGATIVE_INT = /^\d+$/;
 const TIER = /^[0-4]$/;
 const CRT = /^[01]$/;
+const SHATTER = /^[01]$/;
 
 /** A bad value warns once and falls back, so createWorld's RangeError cannot fire from a URL. */
 export function parseParams(search: string, warn: (msg: string) => void = (m) => { console.warn(m); }): AppParams {
@@ -59,5 +62,13 @@ export function parseParams(search: string, warn: (msg: string) => void = (m) =>
     else warn(`MV: ?crt=${rawCrt} must be 0 or 1; ignored`);
   }
 
-  return { seed, harness, period, tier, crt };
+  // T05 amendment SH: for the same reason the harness starts with no shard burst, which no gate or reference was drawn with.
+  let shatter = !harness;
+  const rawShatter = q.get('shatter');
+  if (rawShatter !== null) {
+    if (SHATTER.test(rawShatter)) shatter = rawShatter === '1';
+    else warn(`MV: ?shatter=${rawShatter} must be 0 or 1; ignored`);
+  }
+
+  return { seed, harness, period, tier, crt, shatter };
 }

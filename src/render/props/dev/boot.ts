@@ -1,6 +1,7 @@
 // dev/props.html's boot. Reads the query string and starts T00's shell, which dev/props.html hands in, so this folder imports no
 // src/testing. Query beyond T00's: scene=road|worst|one|sheet|keepout, arch=<id,id>, items=none|<id,id>, naive=1, sil=1, placeholder=1,
-// period=1024, ship=0, props=0, reachMinus=1, mprobe=1 (A15's mirror probe), biome set via set=<0..5> or the union set=<a>,<b>.
+// period=1024, ship=0, props=0, reachMinus=1, mprobe=1 (A15's mirror probe), shatter=1 (amendment SH: the shard burst, off without
+// it, as it is under the app's ?harness), biome set via set=<0..5> or the union set=<a>,<b>.
 import { Vector3 } from 'three';
 import type { WorldSource } from '../../../contracts/index';
 import { createPropsLayer, type PropsDebug, type PropsLayerOptions } from '../layer';
@@ -67,7 +68,7 @@ export function bootPropsDev(deps: BootDeps): void {
   const shipFlag = q.get('ship') === '0' || scene === 'one' || scene === 'sheet' ? false : true;
   const options: PropsLayerOptions = {
     debug: true, naiveEdges: q.get('naive') === '1', silhouette, placeholder, ship: shipFlag, clipRoots: scene === 'sheet',
-    mirrorProbe: q.get('mprobe') === '1',
+    mirrorProbe: q.get('mprobe') === '1', shatter: q.get('shatter') === '1',
   };
   // A6n's negative control: every ring a row short of its reach.
   if (q.get('reachMinus') === '1') {

@@ -1,8 +1,11 @@
-// The props RenderLayer. Every mesh is added in attach and none after: 26 rings, 12 mirrors, 2 beams, 2 ship draws and,
-// since T13, the cockpit's one, which shows only in the cockpit view, where the ship's two do not.
+// The props RenderLayer. Every mesh is added in attach and none after: 26 rings, 12 mirrors, 2 beams, 2 ship draws,
+// since T13 the cockpit's one, which shows only in the cockpit view, where the ship's two do not, and since amendment SH
+// the shard burst's one, which shows only while a burst is live.
 // Streaming goes through feeder.ts, the tier ramp through density.ts. Nothing in frame() allocates beyond addUpdateRange's one
 // object per range, at chunk rate.
-import { BufferAttribute, BufferGeometry, Group, Mesh, type InstancedBufferAttribute, type ShaderMaterial, type WebGLRenderer } from 'three';
+import {
+  BufferAttribute, BufferGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type ShaderMaterial, type WebGLRenderer,
+} from 'three';
 import {
   Archetype, Ev, ItemKind, ROW_MOD, SHIP_FORWARD, SimMode,
   type LayerName, type QualityProfile, type RenderContext, type RenderLayer, type FrameView,
@@ -10,10 +13,15 @@ import {
 import { COCKPIT_REF_ASPECT } from '../../core/cockpit';
 import { ARCHETYPE_DEFS, Look, Motion, type LookDef, type MeshDef } from './archetypes';
 import { buildUnitBox, MeshBuilder, type BuiltMesh } from './builders';
+import {
+  BURST_DEAD, BURST_INST_STRIDE, BURST_INSTANCES, BURST_REDUCED_SCALE, BURST_SLOT_STRIDE, BURST_SLOTS,
+  buildBurstInstances, clearBursts, createBurstPool, spawnBurst, syncBursts, writeBursts,
+} from './burst';
 import { DensityMachine, ringClamp, ringFilter, ringModulus, type DensityPhase } from './density';
 import { createFeeder, type Feeder } from './feeder';
 import { ITEM_DEFS } from './items';
 import {
+  burstMaterial, createBurstUniforms, type BurstUniforms,
   cockpitMaterial, createCockpitUniforms, type CockpitUniforms,
   createLayerUniforms, createShipUniforms, propMaterial, RENDER_ORDER, ringLookUniforms, shipMaterial, type LayerUniforms, type ShipUniforms,
 } from './material';
@@ -33,6 +41,11 @@ export interface PropsLayerOptions {
   clipRoots?: boolean;
   /** Tests only (A15): #define MIRROR_PROBE on the mirror program, red where a reflected fragment is above the floor plane. */
   mirrorProbe?: boolean;
+  /**
+   * Amendment SH: a taken shard leaves a burst. Default true. False builds no burst mesh and no program, so the layer is the
+   * layer it was before SH; the app passes false under ?harness unless the URL says ?shatter=1, and dev/props.html does the same.
+   */
+  shatter?: boolean;
 }
 
 export interface PropsDebug {
@@ -52,6 +65,8 @@ export interface PropsDebug {
   setMirrorAllowed(on: boolean): void;
   /** A6n's negative control reaches a ring's buffer. */
   buffer(id: number): InstancedBufferAttribute;
+  /** Amendment SH: the burst pool at the last frame. built is false when the layer was made with shatter off. */
+  burst(): { built: boolean; live: number; visible: boolean; spawned: number };
   readonly feeder: Feeder | null;
 }
 
@@ -109,7 +124,16 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
   const yoke = createYokePose();
   let cockpit: Mesh | null = null;
   let cockpitMat: ShaderMaterial | null = null;
-  const counts = { fillProps: 0, fillItems: 0, rebuilds: 0, catchUps: 0, refills: 0, hides: 0 };
+  // Amendment SH: the burst a taken shard leaves. One more draw, shown only while a slot is live. The pool is pure state,
+  // and its seed array is the program's own uniform, so a spawn writes nothing else.
+  const shatter = o.shatter ?? true;
+  const bursts = createBurstPool();
+  const burstU: BurstUniforms = createBurstUniforms(bursts.seed);
+  let burst: Mesh | null = null;
+  let burstGeo: InstancedBufferGeometry | null = null;
+  let burstMat: ShaderMaterial | null = null;
+  let burstsSpawned = 0;
+  const counts ={ fillProps: 0, fillItems: 0, rebuilds: 0, catchUps: 0, refills: 0, hides: 0 };
 
   let ctx: RenderContext | null = null;
   let feeder: Feeder | null = null;
@@ -186,6 +210,14 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
       r.mirrorOn = q.mirror && mirrorAllowed;
       r.syncVisible();
     }
+  }
+
+  /** Amendment SH: no burst outlives a rebuild or a camera jump, so a rebuilt frame is the frame its state alone gives. */
+  function dropBursts(): void {
+    clearBursts(bursts);
+    const slots = burstU.uBurst.value;
+    for (let i = 0; i < BURST_SLOTS; i++) slots[i * BURST_SLOT_STRIDE + 3] = BURST_DEAD;
+    if (burst && burst.visible) burst.visible = false;
   }
 
   function rebuildAll(chunk: number): void {
@@ -282,6 +314,23 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
       cockpit.visible = false;
       cockpit.onAfterRender = afterDraw;
       root.add(cockpit);
+      // Amendment SH: added here, hidden, for the same reason. One quad, BURST_INSTANCES instances, a buffer written once.
+      if (shatter) {
+        burstGeo = new InstancedBufferGeometry();
+        burstGeo.setAttribute('position', new BufferAttribute(Float32Array.of(-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0), 3));
+        burstGeo.setIndex(new BufferAttribute(Uint16Array.of(0, 1, 2, 0, 2, 3), 1));
+        burstGeo.setAttribute('aFrag', new InstancedBufferAttribute(buildBurstInstances(), BURST_INST_STRIDE, false, 1));
+        burstGeo.instanceCount = BURST_INSTANCES;
+        burstGeo.computeBoundingSphere();
+        burstMat = burstMaterial(c.shared, burstU);
+        burst = new Mesh(burstGeo, burstMat);
+        burst.name = 'burst';
+        burst.frustumCulled = false;
+        burst.renderOrder = RENDER_ORDER.additive;
+        burst.visible = false;
+        burst.onAfterRender = afterDraw;
+        root.add(burst);
+      }
       c.scene.add(root);
       // Only if a setQuality came first, which the lifecycle does not do.
       if (sunOnly) applySunOnly();
@@ -327,6 +376,7 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
         } else {
           // Backwards, or more than one chunk: the same path as rebuild.
           counts.catchUps++;
+          dropBursts();
           applyDensityAtOnce(density.target);
           rebuildAll(c);
           layerU.uDensity.value = density.current;
@@ -345,6 +395,7 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
       }
 
       // Events: each is seen once, because v.events is cleared after frame.
+      syncBursts(bursts, tick);
       const ev = v.events;
       for (let i = 0; i < ev.count; i++) {
         const kind = ev.kind[i]!;
@@ -353,6 +404,11 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
           if (feeder.hideRing >= 0) {
             rings[feeder.hideRing]!.flushOne(feeder.hideFloat);
             counts.hides++;
+            // Amendment SH: the shard that just went leaves a burst where it was.
+            if (burst) {
+              spawnBurst(bursts, tick, feeder.hideAt[0]!, feeder.hideAt[1]!, ev.chunk[i]!, ev.index[i]!);
+              burstsSpawned++;
+            }
           }
         } else if (kind === Ev.GATE) {
           flashStart = tick;
@@ -399,6 +455,16 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
       if (shipBody && shipBody.visible !== shipShown) shipBody.visible = shipShown;
       if (shipGlow && shipGlow.visible !== shipShown) shipGlow.visible = shipShown;
 
+      // Amendment SH: the bursts, a function of the tick, alpha and the ship plane. The mesh draws only while one is live.
+      if (burst) {
+        const liveBursts = writeBursts(bursts, v, plane, burstU.uBurst.value);
+        const style = burstU.uBurstStyle.value;
+        style[0] = v.reducedMotion ? BURST_REDUCED_SCALE : 1;
+        style[1] = v.reducedMotion ? 0 : 1;
+        const burstShown = liveBursts > 0;
+        if (burst.visible !== burstShown) burst.visible = burstShown;
+      }
+
       // The ship, a pure function of sim, feel, alpha and the phases.
       shipPose(v.sim, v.feel, v.alpha, v.phases, pose);
       const shipPos = shipU.uShipPos.value;
@@ -439,6 +505,7 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
       if (!feeder) return;
       applyDensityAtOnce(quality ? quality.propDensity : density.target);
       requested = null;
+      dropBursts();
       rebuildAll(v.cam.chunk);
       counts.rebuilds++;
       ghostTarget = v.sim.mode === SimMode.CRUISE ? 1 : 0;
@@ -465,6 +532,11 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
       cockpitMat?.dispose();
       cockpitMat = null;
       cockpit = null;
+      burstGeo?.dispose();
+      burstMat?.dispose();
+      burstGeo = null;
+      burstMat = null;
+      burst = null;
       ctx?.scene.remove(root);
       ctx = null;
       feeder = null;
@@ -506,6 +578,7 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
         if (quality) applyMirror(quality);
       },
       buffer: (id: number) => rings[id]!.buffer,
+      burst: () => ({ built: burst !== null, live: bursts.live, visible: burst !== null && burst.visible, spawned: burstsSpawned }),
       get feeder() { return feeder; },
     };
     Object.defineProperty(layer, 'debug', { value: debug, enumerable: true });

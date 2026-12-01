@@ -16,11 +16,16 @@ export interface Feeder {
   cross(chunk: number): void;
   /** Resets one ring under new density settings and rewrites it from the row caches. */
   refill(ring: number, filter: number, clamp: number, modulus: number): void;
-  /** Writes keep = 2 on that record's slot. Unknown rows and unfed records are ignored. Afterwards hideRing is the ring touched or -1, and hideFloat the float index. */
+  /**
+   * Writes keep = 2 on that record's slot. Unknown rows and unfed records are ignored. Afterwards hideRing is the ring touched or -1,
+   * hideFloat the float index, and hideAt the record's x and y in u (amendment SH: where its burst goes), 0 and 0 when none.
+   * hideAt is one array for the feeder's life, so reading it boxes nothing.
+   */
   hideItem(chunk: number, index: number): void;
   readonly rings: readonly RingStore[];
   readonly hideRing: number;
   readonly hideFloat: number;
+  readonly hideAt: Float32Array;
 }
 
 type RingFactory = (p: Readonly<RingPlanEntry>) => RingStore;
@@ -48,6 +53,7 @@ export function createFeeder(
   let camChunk = 0;
   let hideRing = -1;
   let hideFloat = -1;
+  const hideAt = new Float32Array(2);
 
   function loadProps(r: number): void {
     const at = floorMod(r, PROP_CACHE);
@@ -81,6 +87,7 @@ export function createFeeder(
     rings,
     get hideRing() { return hideRing; },
     get hideFloat() { return hideFloat; },
+    hideAt,
     rebuild(chunk: number): void {
       camChunk = chunk;
       propLoaded.fill(NaN);
@@ -120,6 +127,8 @@ export function createFeeder(
     hideItem(chunk: number, index: number): void {
       hideRing = -1;
       hideFloat = -1;
+      hideAt[0] = 0;
+      hideAt[1] = 0;
       if (index < 0 || index >= MAX_ITEMS_PER_CHUNK) return;
       const at = floorMod(chunk, ITEM_CACHE);
       if (itemLoaded[at] !== chunk) return;
@@ -136,6 +145,8 @@ export function createFeeder(
       ring.arr[o + INST_KEEP] = DEAD_KEEP;
       hideRing = ringId;
       hideFloat = o + INST_KEEP;
+      hideAt[0] = ring.arr[o]!;
+      hideAt[1] = ring.arr[o + 1]!;
     },
   };
 }

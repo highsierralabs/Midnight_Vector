@@ -99,7 +99,7 @@ export async function bootApp(o: BootOptions): Promise<void> {
     view.quality = bootProfile;
 
     // The loop exists before attach so step 7 can use its helpers; nothing in a factory touches GL.
-    const layers: RenderLayer[] = [createSkyLayer(), createTerrainLayer(), createPropsLayer(), createFxLayer()];
+    const layers: RenderLayer[] = [createSkyLayer(), createTerrainLayer(), createPropsLayer({ shatter: params.shatter }), createFxLayer()];
     const post = createPost();
     const sizing = createSizing(o.stage);
     let firstFrameMs = 0;
