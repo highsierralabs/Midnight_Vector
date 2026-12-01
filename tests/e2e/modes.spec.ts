@@ -1,7 +1,7 @@
 // A19: every command path by real input, on the integrated build.
 import type { Page } from 'playwright/test';
 import { expect, test } from '../support/pw';
-import { floorClip, nodeWait, openApp, panelState } from './lib/app';
+import { LAUNCH_AT, PHONE_LAUNCH_AT, floorClip, nodeWait, openApp, panelState } from './lib/app';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
 
@@ -19,7 +19,7 @@ async function travel(page: Page): Promise<number> {
 test('launch by click, then Esc and P toggle CRUISE, and the world keeps moving behind the menu (A19)', async ({ page }) => {
   await openApp(page);
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'demo');
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'play');
   await page.keyboard.press('Escape');
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'cruise');
@@ -45,9 +45,9 @@ test('launch by click, then Esc and P toggle CRUISE, and the world keeps moving 
  * and a keyboard reaches II with Tab, then Enter. Tab is pressed until II has focus, at most 4 times, and the count is
  * printed. The touch row below taps II.
  */
-test('launch by key a; Tab then Enter on the menu button opens CRUISE; Resume returns; M mutes (A19)', async ({ page }) => {
+test('launch by Enter; Tab then Enter on the menu button opens CRUISE; Resume returns; M mutes (A19)', async ({ page }) => {
   await openApp(page);
-  await page.keyboard.press('KeyA');
+  await page.keyboard.press('Enter');
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'play');
   await nodeWait(500);
   const ii = page.locator('[data-mv="menu-button"]');
@@ -86,7 +86,7 @@ test('touch: a tap launches, a tap on the menu button opens CRUISE, a tap on Res
   const page = await ctx.newPage();
   try {
     await openApp(page);
-    await page.touchscreen.tap(422, 120);
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
     await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'play');
     await nodeWait(500);
     const ii = await centreOf(page, '[data-mv="menu-button"]');
@@ -125,7 +125,7 @@ test('idle 10.5 s shows the autopilot tag, and any key returns (A19)', async ({ 
       const log = await openApp(page);
       const pageErrors: string[] = [];
       page.on('pageerror', (e) => { pageErrors.push(e.message); });
-      await page.mouse.click(960, 700);
+      await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
       await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'play');
       await page.evaluate(() => {
         const w = window as unknown as { __a19lost: boolean };
@@ -156,7 +156,7 @@ test('idle 10.5 s shows the autopilot tag, and any key returns (A19)', async ({ 
 
 test('togglePause during SIGNAL_LOST does nothing (A19)', async ({ page }) => {
   await openApp(page);
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'play');
   await page.evaluate(() => { window.__mvE2e!.forceSignalLost(); });
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'lost');
@@ -171,7 +171,7 @@ test('togglePause during SIGNAL_LOST does nothing (A19)', async ({ page }) => {
 test('the menu reduced checkbox reaches the sim, and the quality radio reaches the governor (A19)', async ({ page }) => {
   test.setTimeout(60_000);
   await openApp(page, '&tier=3');
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'play');
   await page.keyboard.press('Escape');
   await expectCruiseShown(page);

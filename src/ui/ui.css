@@ -76,16 +76,17 @@ html[data-mv-mode="play"] canvas { cursor: none; }
   .mv-ui .mv-legend.mv-if-coarse { display: flex; }
 }
 
-/* DI-95: until T10's html[data-mv-boot] reads running, LAUNCH says LOADING, both start buttons look muted, and index.ts
-   ignores a launch. A page with no such attribute has no boot to wait for. LH-6: LAUNCH - NO HUD keeps its label and
-   stays focusable, so the remembered choice can hold focus while loading. */
-html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch-hud > .mv-launch-label { display: none; }
+/* DI-95: until T10's html[data-mv-boot] reads running, LAUNCH says LOADING and looks muted, and index.ts ignores a
+   launch. A page with no such attribute has no boot to wait for. Amendment SS: the option rows work while loading,
+   since each only writes a setting. */
+html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch > .mv-launch-label { display: none; }
 html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch > .mv-if-loading { display: inline; }
-html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-title { cursor: progress; }
 html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
   color: #cfe0ff;
+  background: var(--mv-panel);
   border-color: rgba(45, 226, 230, .5);
   box-shadow: none;
+  text-shadow: var(--mv-halo);
   cursor: progress;
 }
 
@@ -123,10 +124,10 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
     max(env(safe-area-inset-left, 0px), 3vw);
   pointer-events: auto;
   touch-action: none;
-  cursor: pointer;
+  /* Amendment SS: the bottom block is taller with the option rows, so the scrim under it reaches higher. */
   background:
     linear-gradient(180deg, rgba(13, 2, 33, .5) 0, rgba(13, 2, 33, 0) 26%),
-    linear-gradient(0deg, rgba(13, 2, 33, .78) 0, rgba(13, 2, 33, .5) 16%, rgba(13, 2, 33, 0) 36%);
+    linear-gradient(0deg, rgba(13, 2, 33, .82) 0, rgba(13, 2, 33, .6) 26%, rgba(13, 2, 33, 0) 52%);
 }
 
 .mv-wordmark {
@@ -181,7 +182,8 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
   align-items: center;
   gap: .62em;
   text-align: center;
-  max-width: 100%;
+  /* Amendment SS: the full width, so the option rows are sized by the window and not by the tagline above them. */
+  width: 100%;
 }
 
 .mv-tagline {
@@ -201,39 +203,87 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
   text-shadow: var(--mv-halo), 0 0 .6em rgba(255, 211, 25, .6);
 }
 
+/* Amendment SS: the one start button, filled, in the manner of Synthwave City's ENTER: a hot gradient under dark type,
+   with the accent as an offset edge. The fill is the title's own sun and hot colours. */
 .mv-launch {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: max(3.1em, 44px);
+  min-height: max(2.7em, 44px);
   min-width: 44px;
-  padding: .55em 2.2em;
-  font-size: 1.45em;
-  letter-spacing: .16em;
-  color: var(--mv-text);
-  background: var(--mv-panel);
-  border: 2px solid var(--mv-accent);
+  padding: .45em 2.8em;
+  font-family: var(--mv-display);
+  font-size: 1.5em;
+  letter-spacing: .18em;
+  color: #12042b;
+  background: linear-gradient(180deg, #fff3b0 0%, var(--mv-sun) 34%, #ff8a3d 68%, var(--mv-hot) 100%);
+  border: 2px solid rgba(255, 255, 255, .7);
   transform: skewX(-11deg);
-  box-shadow: 0 0 .7em -.05em var(--mv-accent), inset 0 0 .9em -.3em var(--mv-accent);
-  text-shadow: var(--mv-halo), 0 0 .6em var(--mv-accent);
+  box-shadow: 0 0 1.1em -.1em var(--mv-hot), .22em .22em 0 var(--mv-accent);
   white-space: nowrap;
 }
 .mv-launch > span { transform: skewX(11deg); }
-.mv-title .mv-launch:hover { background: rgba(45, 226, 230, .22); }
+.mv-title .mv-launch:hover { filter: brightness(1.12); }
+.mv-title .mv-launch:active { transform: skewX(-11deg) translate(.12em, .12em); box-shadow: 0 0 .9em -.1em var(--mv-hot), .1em .1em 0 var(--mv-accent); }
 
-/* Amendment LH (LH-7): LAUNCH and LAUNCH - NO HUD side by side, wrapping to two rows on a narrow screen. NO HUD is
-   the secondary choice: smaller type, the same 44 px floor. */
-.mv-launches {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: .7em 1.4em;
-  max-width: 100%;
+/* Amendment SS: the option rows, borrowed from Synthwave City's start menu: a dark strip per setting, its label in the
+   accent, and its values as buttons of which the chosen one is filled. Two rows side by side, and one column where the
+   window is too narrow for two. */
+.mv-setup {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4em .7em;
+  width: min(58em, 100%);
 }
-.mv-launch-nohud {
-  font-size: 1.05em;
-  padding: .55em 1.5em;
+.mv-setup-row {
+  display: grid;
+  grid-template-columns: 7.6em minmax(0, 1fr);
+  align-items: center;
+  gap: .5em;
+  padding: .25em .35em;
+  background: rgba(10, 3, 30, .72);
+  box-shadow: 0 0 0 1px rgba(45, 226, 230, .4);
+}
+/* display: grid outranks the browser's own [hidden] rule (FH-29), so a hidden FULL SCREEN row would still draw. */
+.mv-ui .mv-setup > [hidden] { display: none; }
+.mv-setup-label {
+  padding-left: .45em;
+  font-size: .85em;
+  letter-spacing: .1em;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--mv-accent);
+  text-shadow: var(--mv-halo);
+}
+.mv-choices { display: flex; gap: .3em; min-width: 0; }
+.mv-choice {
+  flex: 1 1 0;
+  min-width: 0;
+  /* 24 px is the least a fine pointer's target may be; at the smallest type 2.2em is a pixel short of it. */
+  min-height: max(2.2em, 24px);
+  padding: 0 .2em;
+  font-size: .95em;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  color: #d9e6ff;
+  text-shadow: var(--mv-halo);
+}
+.mv-ui .mv-choice:hover { background: rgba(45, 226, 230, .24); color: #fff; }
+.mv-ui .mv-choice[aria-pressed="true"] {
+  color: #0a031e;
+  background: linear-gradient(180deg, #eaffff, var(--mv-accent));
+  box-shadow: 0 0 .9em -.1em var(--mv-accent);
+  text-shadow: none;
+}
+@media (pointer: coarse) {
+  .mv-choice { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .mv-setup { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+  .mv-ui .mv-choice { border: 1px solid ButtonText; }
+  .mv-ui .mv-choice[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 
 .mv-legend {
@@ -250,9 +300,11 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
 }
 .mv-legend b { color: var(--mv-accent); }
 
-/* The start buttons stay. Everything else fades, so an idle page serves as a screensaver. */
-.mv-title-bottom > :not(.mv-launches) { transition: opacity 1.6s; }
-.mv-title[data-attract="1"] .mv-title-bottom > :not(.mv-launches) { opacity: 0; }
+/* The start button stays. Everything else fades, so an idle page serves as a screensaver. Amendment SS: a faded option
+   takes no press, so the tap that wakes the title changes nothing. */
+.mv-title-bottom > :not(.mv-launch) { transition: opacity 1.6s; }
+.mv-title[data-attract="1"] .mv-title-bottom > :not(.mv-launch) { opacity: 0; }
+.mv-title[data-attract="1"] .mv-setup { pointer-events: none; }
 
 /* ---- HUD ---- */
 
@@ -969,6 +1021,10 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
   /* Too short for two lines and the bottom block, so one line, which also keeps it wide enough to carry the screen. */
   .mv-wordmark { flex-direction: row; align-items: baseline; gap: .22em; font-size: min(7.1vw, 17vh); }
   .mv-wm-top, .mv-wm-bottom { font-size: inherit; letter-spacing: .015em; margin: 0; }
+  /* Amendment SS: with the option rows the bottom block reaches the sun on a screen this short, where no halo carries
+     small type (1.7 to 3.5 to 1 measured). The tagline goes, since the CRUISE card says it too, and BEST gets a plate. */
+  .mv-title .mv-tagline { display: none; }
+  .mv-best { padding: .15em .7em; background: var(--mv-panel); }
   .mv-hud { grid-template-columns: minmax(max-content, 1fr) minmax(0, 34em) minmax(max-content, 1fr); }
   .mv-auto { top: calc(env(safe-area-inset-top, 0px) + 6.4em); }
   .mv-card { grid-template-columns: minmax(0, 15em) minmax(0, 1fr); width: min(58em, 100%); padding: .8em 1.2em; column-gap: 1.4em; }

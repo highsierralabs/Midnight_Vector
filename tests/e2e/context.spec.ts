@@ -4,7 +4,7 @@ import { CHUNK_LEN } from '../../src/contracts/index';
 import { expect, test } from '../support/pw';
 import { renderUntilRestored } from '../forever/support/restore';
 import { sameStateTolerance } from '../forever/support/open';
-import { audioRecorderScript, collectConsole, installR1Sampler, loseContext, nodeWait, openApp, readR1, restoreContext, setSegment } from './lib/app';
+import { LAUNCH_AT, audioRecorderScript, collectConsole, installR1Sampler, loseContext, nodeWait, openApp, readR1, restoreContext, setSegment } from './lib/app';
 
 const LOST = '[data-mv="context-lost"]';
 
@@ -205,7 +205,7 @@ test.describe('context loss', () => {
     await page.addInitScript(audioRecorderScript);
     const log = await openApp(page);
     // A real gesture launches, so an AudioContext exists for the fatal route to close.
-    await page.mouse.click(960, 540);
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
     await nodeWait(500);
     expect(log.lines.some((l) => l.includes('AUDIOREC new AudioContext'))).toBe(true);
     const t0 = Date.now();

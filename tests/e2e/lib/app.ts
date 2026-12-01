@@ -44,6 +44,27 @@ export async function openAppUntouched(page: Page, query = '', timeout = 60_000)
   return openApp(page, query, timeout);
 }
 
+/**
+ * T08's amendment SS: only LAUNCH starts a run, with a press of it or with Enter or Space. The centre of LAUNCH at the
+ * two shapes most rows use, the gpu project's 1920x1080 and a phone on its side at 844x390 with touch. A row that must
+ * not read the page before its gesture (A20) presses one of these; tests/visual/ui.spec.ts's 'setup:' rows fail if the
+ * layout moves the button from under either.
+ */
+export const LAUNCH_AT = { x: 960, y: 870 } as const;
+export const PHONE_LAUNCH_AT = { x: 422, y: 226 } as const;
+
+/**
+ * A real mouse click on LAUNCH wherever this viewport puts it. Reading its box is an evaluate, which grants activation,
+ * so a row that proves the gesture itself activates presses LAUNCH_AT or PHONE_LAUNCH_AT.
+ */
+export async function clickLaunch(page: Page): Promise<void> {
+  const at = await page.evaluate(() => {
+    const r = document.querySelector('[data-mv="launch"]')!.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(at.x, at.y);
+}
+
 /** Node-side pause, which touches the page not at all. */
 export function nodeWait(ms: number): Promise<void> {
   return new Promise((r) => { setTimeout(r, ms); });

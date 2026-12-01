@@ -3,7 +3,7 @@
 // what flips the orientation media query. No real phone is involved (HC-V3).
 import type { Browser, BrowserContext, Page } from 'playwright/test';
 import { SimMode } from '../../src/contracts/index';
-import { nodeWait, openApp } from '../e2e/lib/app';
+import { PHONE_LAUNCH_AT, nodeWait, openApp } from '../e2e/lib/app';
 import { expect, saveShot, test } from '../support/pw';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
@@ -66,7 +66,7 @@ test('A16: held upright, a phone shows the rotate gate and nothing launches; tur
     await expect(page.locator('[data-mv="rotate"]')).toBeHidden();
     await expect(page.locator('[data-mv="launch"]')).toBeVisible();
     await saveShot(page, info, 'rotate-turned-844x390');
-    await page.touchscreen.tap(422, 120);
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
     await expect(html).toHaveAttribute('data-mv-mode', 'play');
     expect(log.of('error')).toEqual([]);
   } finally {
@@ -82,7 +82,7 @@ test('A16: turned upright in a run, the run parks in CRUISE behind the gate and 
     const ui = page.locator('#mv-ui');
     const html = page.locator('html');
     await expect(ui).toHaveAttribute('data-rotate', '0');
-    await page.touchscreen.tap(422, 120);
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
     await expect(html).toHaveAttribute('data-mv-mode', 'play');
     await nodeWait(600);
     expect(await simMode(page)).toBe(SimMode.PLAY);

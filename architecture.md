@@ -19,7 +19,7 @@ Midnight Vector is a static website and an endless arcade game. You fly a low ho
 
 The world cannot be stopped. There is no game over and no pause that freezes motion. A title screen, a pause menu and a "signal lost" state all sit on top of a world that keeps moving.
 
-With no input at all, an autopilot flies the same simulation under the title screen, so the page works as a screensaver. The first gesture launches a run and unlocks audio. You collect shards, thread gates on the beat to raise the SYNC multiplier, graze hazards for bonus, and spend overdrive on boost. Hitting things costs score momentum, never the run.
+With no input at all, an autopilot flies the same simulation under the title screen, so the page works as a screensaver. LAUNCH, pressed or reached by Enter or Space, starts a run and unlocks audio. You collect shards, thread gates on the beat to raise the SYNC multiplier, graze hazards for bonus, and spend overdrive on boost. Hitting things costs score momentum, never the run.
 
 Requirements referred to throughout:
 
@@ -525,9 +525,10 @@ if (zf < -30. || zf > uMaxDist || aKeep >= uDensity) { gl_Position = vec4(2., 2.
 - **Mirror:** emissive archetypes are drawn a second time with `y = -y`, `BackSide`, times .42, sharing the same attributes, and the floor blends over them. Real parallax reflections rendered correctly [O]. Reflected values stay under the bloom threshold, so bloom cannot cascade [I]. First thing sacrificed. The flip clamps `y` to 0 first, so a buried root (§5.7) cannot rise above the floor, root faces carry no lines, and instances past `abs(x)` 125 collapse, because terrain is opaque beyond the valley. Not rendered with real roots.
 - **Scale-in:** `scale *= 1. - smoothstep(maxDist * .92, maxDist, zf)`, so nothing pops inside the fog. The shader's reach is `min(maxDist, uFog.y)`, because a fragment past `FOG_END` is pure `skyGrad` and would paint a faint mark over the disc. Only RING is affected, and its record still arrives early, at row 94.
 - **Hide idle rings:** `mesh.visible = false` when no live row contains that archetype, because every live slot costs vertices with no frustum culling. A hidden mesh never uploads, so its `updateRanges` accumulate: 30 pending after 30 crossings, 0 after the first visible render [O: T05 spike]. Past 64 pending, clear them, which forces a full upload at the next show. When a ring goes idle, mark every slot dead (`keep = 2`, above any density), or a slot untouched for 65536 chunks aliases back to live through `rowDelta` [arithmetic; T05's plan unit-tests it, not yet run].
+- **Shard burst (T05 amendment SH).** A taken shard leaves a burst: one more instanced mesh with its own program, 8 pooled bursts of 12 chips and a ring (104 quads, a static 1,664 B buffer), additive at `RenderOrder.ADDITIVE`, depth-tested with no depth write, visible only while a burst is live. Per-burst state is uniforms: the shard's x and y, a depth ahead of the camera plane taken from the ship plane each frame (it falls back 4.5 u over its life, and in first person starts 7 u ahead of the eye), a seed, and an age of `(tick + alpha - start) / 52`. A rewind, a rebuild and a camera jump clear the pool. Reduced motion draws .4 of the radius with no tumble. Not built under `?harness` unless the URL says `?shatter=1`.
 - **Reduced density:** a FIFO's live slots spread across its whole capacity, so `instanceCount` cannot shrink by waiting. Each ring has a per-tier modulus and a per-row clamp: `perRowClamp(d) = min(perChunk, ceil(perChunk * d * 1.25))`, `modulus(d) = perRowClamp(d) * (reach + 1 + rear)`. A ring stores `keep' = max(keep, rank / (perChunk * 1.25))`, with `rank` the record's 0-based position by ascending `keep` in its row and archetype, ties by ordinal, and the filter and shader use it. So at most `perRowClamp(d)` records pass for any `d` and the clamp cuts no live record [O: arithmetic only, ledger DI-41]. Going down, ramp `uDensity` over 90 ticks, then refill one ring per frame from the row cache. Going up, refill first, then ramp. A refill changes only which dead slots exist, so it must be invisible, and a test requires that. RING and items never filter. Designed, not run.
 
-**Roster.** 20 scenery types, 6 gameplay types and the ship. Height, root, reach and per-chunk counts are in `ARCHETYPE_SPEC` and `ITEM_SPEC` (§8.1). Capacity is `perChunk * ceil(maxDist / 64 + 2)`, except traffic, which keeps 3 rear rows, capacity 116, because a car stays live up to 128 u past its row. Searchlight's 49 is oversized for its spawn rule, and harmless. Triangle counts are targets [A]. Rendered in the prototype: palm, arcology, pyramid, orb. Everything else is untested.
+**Roster.** 20 scenery types, 6 gameplay types and the ship, and since SH the shard burst. Height, root, reach and per-chunk counts are in `ARCHETYPE_SPEC` and `ITEM_SPEC` (§8.1). Capacity is `perChunk * ceil(maxDist / 64 + 2)`, except traffic, which keeps 3 rear rows, capacity 116, because a car stays live up to 128 u past its row. Searchlight's 49 is oversized for its spawn rule, and harmless. Triangle counts are targets [A]. Rendered in the prototype: palm, arcology, pyramid, orb. Everything else is untested.
 
 | # | Archetype | Silhouette and neon trick | Tris | Per chunk | maxDist | Cap | Mirror |
 |---|---|---|---|---|---|---|---|
@@ -654,7 +655,7 @@ Terrain is in three's transparent list, so it always draws after every opaque ob
 | 0 | Props and items | Opaque |
 | 10 | Ship | Opaque |
 | 100 + level | Terrain, finest first, so coarse overlap fails the depth test and never double-blends | Transparent |
-| 200 | Beams, searchlights, additive, no depth write | Transparent |
+| 200 | Beams, searchlights, the shard burst (SH), additive, no depth write | Transparent |
 | 210 | Speed lines | Transparent |
 | 300 | The cockpit (T13), no depth test, its triangles in painter's order | Transparent |
 
@@ -715,7 +716,7 @@ All numbers are unplaytested starting values [A]. T02 owns them as named constan
 
 ```
 BOOT -> DEMO (title over live world, autopilot, rules off)
-DEMO --first gesture--> PLAY          (audio unlocks here)
+DEMO --LAUNCH, or Enter or Space--> PLAY   (audio unlocks here)
 PLAY --Esc/P or button--> CRUISE      (menu open, rules frozen, hazards ghosted, autopilot at cruise, world moving)
 PLAY --fullscreen left, not by the menu--> CRUISE   (in fullscreen, Esc is the browser's)
 PLAY --shield 0--> SIGNAL_LOST --3 s--> PLAY
@@ -726,13 +727,15 @@ any  --no WebGL2 or restore timeout--> fatal page
 
 Idle freezes score, shields, SYNC and objectives alike, because otherwise a parked player farms best score and loses shields with nobody at the controls. Furthest distance accrues only while score accrues, so CRUISE and idle autopilot cannot farm it either (DI-61).
 
+**The start screen (T08 amendment SS).** The title holds one LAUNCH button and, under it, rows of options in the manner of Synthwave City's start menu: POV (chase, cockpit, nose), HUD (on, off), SCREEN (clean, CRT) and FULL SCREEN (off, on; not shown where the browser has no element fullscreen). Each is the same remembered setting as its control in the cruise card, which keeps them all, and a change in either place shows in the other. Only LAUNCH starts a run: a press of it, or Enter or Space while the focus is not on an option. No other key and no press elsewhere on the title launches, so choosing an option cannot start a run by accident. The arrows and Tab move between LAUNCH and the options. The road behind the title is still drawn with the chase camera, whatever POV shows (§6.1). After 30 s idle everything but LAUNCH fades and the options take no press.
+
 Pause is CRUISE. **There is no true pause: R1 wins, and a player cannot freeze the screen.** This is stated in the UI ("the road never stops") and raised as an operator decision in §14.
 
 ### 7.3 Input
 
 | Device | Mapping |
 |---|---|
-| Keyboard | WASD or arrows rate-steer, Space boost, Esc or P cruise, M mute, C the next camera (chase, cockpit, nose; T13; the cruise menu has a button for it, the only way on a touch screen). In fullscreen Esc is the browser's: it leaves fullscreen, and from PLAY the UI then opens CRUISE |
+| Keyboard | WASD or arrows rate-steer, Space boost, Esc or P cruise, M mute, C the next camera (chase, cockpit, nose; T13; the start screen's POV row and the cruise menu's button choose it too, the only ways on a touch screen). On the title, Enter or Space launches, and the arrows and Tab walk LAUNCH and the options (§7.2). In fullscreen Esc is the browser's: it leaves fullscreen, and from PLAY the UI then opens CRUISE |
 | Mouse (Pointer Events) | Position is an absolute target, left button boosts |
 | Touch (Pointer Events) | One-finger relative drag, second finger or on-screen button boosts, `touch-action: none` |
 | Gamepad | Out of v1 |
@@ -761,7 +764,7 @@ In the cockpit view (T13) the same readouts sit on the dashboard's two instrumen
 
 ### 7.6 Audio
 
-Web Audio only, all synthesized, created inside the first gesture.
+Web Audio only, all synthesized, created inside the gesture that launches.
 
 - `audio/composer.ts` is pure: `patternFor(bar, sector, sync, out)` writes notes into a caller-owned bar. `sector` carries the index, the key, and whether a change is next or has just happened, since audio may not import `world` and zone boundaries are not bar-aligned. 100 BPM.
 - Layers: kick, gated-reverb snare, hats, saw bass, detuned pad; arp at SYNC >= 4, lead at SYNC >= 8.
@@ -1586,7 +1589,7 @@ So in software, vertices dominate [I]. Tiers must cut vertices, not only pixels.
 | Layer `frame()` plus uniforms | at most 1 ms | [A] |
 | UI plus audio scheduling | at most 0.5 ms | [A] |
 | Warp or full refill | at most 30 ms, once | 16 to 20 ms [O] |
-| Draw calls, tier 3 | at most 68 | Worst case 64 [arithmetic]: sky 1, nebula 1, terrain 6, rings 26, beams 2 (saucer and laser fence mix opaque and additive, §6.9), mirror 12, ship 2, lines 1, post 13 [O: T06 review probe, 2 * 6 + 1]. T13: the cockpit view draws the cockpit's 1 in place of the ship's 2, and the nose view draws neither, so no camera exceeds the chase count [O: 45, 44 and 43 calls on one tier-3 scene] |
+| Draw calls, tier 3 | at most 68 | Worst case 64 [arithmetic]: sky 1, nebula 1, terrain 6, rings 26, beams 2 (saucer and laser fence mix opaque and additive, §6.9), mirror 12, ship 2, lines 1, post 13 [O: T06 review probe, 2 * 6 + 1]. T13: the cockpit view draws the cockpit's 1 in place of the ship's 2, and the nose view draws neither, so no camera exceeds the chase count [O: 45, 44 and 43 calls on one tier-3 scene]. T05 amendment SH: the shard burst adds 1 only while a burst is live, worst case 65 [arithmetic]; the props layer read 42 with none live and one more with one live [O: A48] |
 | Triangles, tier 3 | at most 1.5M | Worst case about 650k [arithmetic] |
 | Tier 0 on SwiftShader | at most 50 ms (20 fps) | [A]. 60 fps is not promised in software. Not divided between layers; the sky alone took 16.9 ms at 640x360 with no post [O: T04 rehearsal]. If the integrated build misses at T10, T03's `NO_SUN_COLUMN` and T04's `HERO_SUN_ONLY` compile the extras out, at the cost of a plain sun in software |
 | Allocation in our hot paths | **zero** per frame in what our code asks for | Gated per URL class on the real build by the sampling profiler plus `usedJSHeapSize` windows (T09): project code outside `src/world` at most 512 B/frame [A; was 128 B, loosened by DI-78 after the app measured 296 to 377], `src/world` at most 20 KB/frame [A], libraries at most 32 KB/frame [A] |
@@ -1610,7 +1613,7 @@ Module tasks prove their pure paths with whatever separated cleanly for them: T0
 | `renderer.info.memory` geometries, textures | Constant after boot | Spike constant at 31 / 15 [O] |
 | Scene audit | Object count and attribute bytes constant; pending update ranges 0 on visible meshes and at most 64 on hidden ones | `info.memory` does not cover these. The design has no growable JS pool: rings, atlas and sky are fixed at attach |
 | Height atlas | 1.6 MB | 129 x 768 x 16 B [arithmetic] |
-| Instance attributes | 0.2 MB | About 3,300 instances x 32 B plus rows |
+| Instance attributes | 0.2 MB | About 3,300 instances x 32 B plus rows, plus 1,664 B for the shard burst's static buffer (SH) |
 | GPU targets, tier 3, 1080p | 160 MB | RGBA16F 16.6 MB per surface; (2 + 1 resolve) x 2 buffers, depth, bloom [arithmetic; drivers vary] |
 | GPU targets, tier 4, 1440p | 465 MB | Same arithmetic: 295 color, 148 depth, 20 bloom. All three ceilings are upper bounds: with every variant rendering to screen, `outputBuffer` is never bound, so it should never allocate, which would halve the color and depth lines [I from source] |
 | GPU targets, tier 2 | 40 MB | Same arithmetic |
@@ -1838,6 +1841,8 @@ Definition of done for every task: its plan's acceptance list passes, `npm run c
 | **Ribbon addressed by integer chunks, no rebase** | Infinity | 2D chunk grid and pool: adds queues and bursts a forward-only world doesn't need. Discrete floating-origin rebase: a cross-system event that can pop |
 | **First person moves the view origin, not the camera (T13)** | The operator's request for a cockpit view and a nose camera, 2026-11-12 | Moving the camera to the ship: the props and ship programs subtract `vec3(cameraPosition.xy, 0.)` and the GLSL gate bans `cameraPosition.z`, so every near fade and fog distance would be 14 u off. A cockpit in a layer of its own: render siblings may not import each other, and the mesh builder and line shader it needs are the props layer's. Readouts drawn in the scene: there is no text in the scene to build on |
 | **The CRT screen replaces the scan while on, and off is the old frame (T14)** | The operator's request, 2026-11-17: Synthwave City's CRT effect, on by default, with a box in the cruise card to turn it off | Adding the City's lines on top of the scan: two patterns at nearly the same pitch beat. Gating the CRT frame by §6.7's limits: the grille is meant to raise chroma. Turning it off on the low tiers: it costs a few ALU in a pass that runs anyway, and a player's choice should hold at every tier |
+| **Setup options on the start screen, and only LAUNCH launches (T08 amendment SS)** | The operator's request, 2026-11-30: move setup options to the start screen, with a POV selection and a full screen option, in the style of Synthwave City's start menu. The operator chose the HUD and CRT rows as well, to keep every option in the cruise card, and LAUNCH-only launching | Any key and a tap anywhere still launching: a near miss on a small option would start the run, and the arrows could not move between options. Removing the options from the cruise card: the camera would have no touch control mid-run. Keeping LAUNCH - NO HUD beside a HUD row: two controls for one setting on one screen |
+| **Shard burst as a separate pooled mesh and program, off under `?harness` (T05 amendment SH)** | The operator's request, 2026-11-30: a crystal should shatter into a splash when the ship takes it, not vanish | A new motion in the shared props program: every vertex of every ring would pay its branch at tier 0, and the six prop programs' text would change under every reference image. Spawning geometry per pickup: the design has no growable pool (§9.3) |
 | **Phones play in landscape only (T13, T08's amendment LS)** | The operator, 2026-11-12, after seeing the cockpit view upright on a phone: upright is less appealing and harder to control, and the operator never plays that way | An orientation lock in place of a prompt: as far as the executor recalls, and not checked here, Chrome grants one only in fullscreen and iOS Safari not at all, so it cannot be the rule. Dropping the upright layout: tablets and narrow desktop windows still use it |
 | **One-axis clipmap on a height ring, 6 levels** | Infinity's mechanism, extended to 6 levels to keep the art prototype's 6 km reach. Tested at final design stage: +19k tris, identity and cracks still 0 [O] | Art's 24 chunk meshes of 1.12M tris: more vertices, which SwiftShader shows is what costs, plus chunk upload bursts. Skirts: grid lines would need excluding, and overlap plus morph measured 0 cracks |
 | **T = 4096 period rule** | Art | Infinity's 64 u limit: too short for pulses and ripple. Combined with Infinity's exact `chunk` arithmetic |

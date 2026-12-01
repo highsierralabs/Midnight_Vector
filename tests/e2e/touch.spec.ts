@@ -2,7 +2,7 @@
 // page never scrolls, and reduced motion from the OS applies from the first frame with no roll.
 import type { CDPSession, Page } from 'playwright/test';
 import { expect, saveShot, test } from '../support/pw';
-import { nodeWait, openApp } from './lib/app';
+import { PHONE_LAUNCH_AT, nodeWait, openApp } from './lib/app';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
 
@@ -37,7 +37,7 @@ async function modes(page: Page): Promise<{ sim: number; attr: string | null }> 
   return page.evaluate(() => ({ sim: window.__mvE2e!.sim.mode, attr: document.documentElement.getAttribute('data-mv-mode') }));
 }
 
-test('drag launches on release, steers by sign, a second finger boosts, no scroll (A21)', async ({ browser }, info) => {
+test('a finger that lands on LAUNCH launches on release, steers by sign, a second finger boosts, no scroll (A21)', async ({ browser }, info) => {
   test.setTimeout(60_000);
   const ctx = await browser.newContext(PHONE);
   const page = await ctx.newPage();
@@ -47,7 +47,7 @@ test('drag launches on release, steers by sign, a second finger boosts, no scrol
   // B17 (VI-gates): the launch comes on the release, not the press. With the finger still down after the press and all
   // ten moves, and 100 ms more, so T08's attribute has caught up with any launch, both reads must still be DEMO.
   let held: { sim: number; attr: string | null } | null = null;
-  await drag(cdp, { x: 195, y: 200 }, 40, 10, async () => {
+  await drag(cdp, PHONE_LAUNCH_AT, 40, 10, async () => {
     await nodeWait(100);
     held = await modes(page);
   });
@@ -88,7 +88,7 @@ test('OS reduced motion at load: 0.6x speed from the first frame, reducedMotion 
   await openApp(page);
   const boot = await page.evaluate(() => ({ speed: window.__mvE2e!.sim.speed, reduced: document.querySelector('.mv-ui')!.getAttribute('data-reduced') }));
   const cdp = await ctx.newCDPSession(page);
-  await drag(cdp, { x: 195, y: 200 }, 30);
+  await drag(cdp, PHONE_LAUNCH_AT, 30);
   await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
   const rolls = await page.evaluate(async () => {
     const cam = window.__mvE2e!.host.ctx.camera;

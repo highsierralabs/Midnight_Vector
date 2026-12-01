@@ -6,7 +6,7 @@ owner: T13 executor, for the operator
 depends_on: [T10, T11]
 owns: [tests/views/**, plans/T13-views.md]
 reads: [architecture.md, Agents.md, plans/**, src/**, tests/**, dev/**, scripts/**, package.json, playwright.config.ts]
-updated: 2026-11-13T04:51Z
+updated: 2026-12-01T04:45Z
 ---
 
 ## 1. Purpose
@@ -275,6 +275,9 @@ One GPU suite at a time. No `npm install`.
 - [x] 2026-11-13T04:37Z **Status `done`.** T05 closed its amendment. Open human checks: HC-V1 (the hands) and HC-V2 (the cockpit). Round 3 is not committed.
 - [x] 2026-11-13T04:51Z **The operator's review of round 3 (in session, verbatim): "The cockpit plays well. I'll need more gameplay time to evaluate it fully. The hands are much better and now look right. Let's commit the work and push it to main."** HC-V1 passed. HC-V2 stays open for the cockpit, at the operator's own word. Round 3 committed and pushed at that word, which redeploys the public site.
 
+- [x] 2026-12-01T04:45Z **For T08's amendment SS (DI-127), by the operator's approval of it in session.** `tests/views/**`: rows that launched by a click or tap off LAUNCH press it (`LAUNCH_AT`, `PHONE_LAUNCH_AT`, `clickLaunch` from `tests/e2e/lib/app.ts`); `look.spec.ts`'s `launchInto` no longer takes the viewport's size. A5 in `switch.spec.ts` held that C on the title changes nothing; SS item 19 makes C step the choice there, so the row now expects `want` cockpit, `mode` and `data-cam` still chase, and the POV row's COCKPIT pressed, then steps round to chase before it launches. R-9's rule that DEMO draws CHASE is unchanged. `tests/views` on `gpu` with `tests/e2e`: 84 passed, 9 skipped. The `gpu-timing` row was not run.
+
+
 ## 10. Surprises and discoveries
 
 - **The camera cannot move forward.** z = 0 is built into the props and ship programs and guarded by a gate, so first person is a moved view origin. Evidence: `props.vert.glsl:203`, `ship.vert.glsl:24`, `scripts/glsl-gate.ts`.
@@ -398,3 +401,4 @@ Implementers that must follow [O: grep]: `src/app/view.ts`, `src/app/commands.ts
 - 2026-11-13T04:24Z Round 3: the operator's review of round 2 and the description of the two reference photos in section 2; M12 in section 5, A18 in section 7; HC-V3 passed; R-22 to R-24; status `in-progress`.
 - 2026-11-13T04:37Z Round 3 closed: M12 done, section 13 updated, status `done`.
 - 2026-11-13T04:51Z The operator's review of round 3 recorded: HC-V1 passed, HC-V2 open for more play; commit and push authorized.
+- 2026-12-01T04:45Z For T08's amendment SS (DI-127): the launch sites of `tests/views/**`, and A5's title expectation, which SS changes at the operator's word. Status stays `done`. Not committed.

@@ -6,7 +6,7 @@ import { CAMERA_HALF_TAN_MAX, PLAY_HALF_X, SHIP_FORWARD } from '../../src/contra
 import { FOLLOW_EDGE, followGainX } from '../../src/app/follow';
 import { DPR_POLL_MS } from '../../src/app/sizing';
 import { TIERS, pixelRatioFor } from '../../src/render/fx/quality';
-import { audioRecorderScript, nodeWait, openApp } from './lib/app';
+import { LAUNCH_AT, audioRecorderScript, clickLaunch, nodeWait, openApp } from './lib/app';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
 
@@ -21,7 +21,7 @@ async function setVisibility(page: Page, state: 'hidden' | 'visible'): Promise<v
 test('hidden: suspend on hidden, resume on shown, and the next frame takes rawDt 0 (A15, synthetic)', async ({ page }) => {
   await page.addInitScript(audioRecorderScript);
   const log = await openApp(page);
-  await page.mouse.click(960, 540);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await nodeWait(800);
   const n0 = log.lines.length;
   await setVisibility(page, 'hidden');
@@ -195,7 +195,7 @@ test('fov: 5120x1440 caps at 2 atan(1.574 / 3.556); 3440x1440 under boost stays 
   const ultra = await browser.newContext({ viewport: { width: 3440, height: 1440 } });
   const p2 = await ultra.newPage();
   await openApp(p2, '&tier=1');
-  await p2.mouse.click(1720, 720);
+  await clickLaunch(p2);
   await p2.keyboard.down('Space');
   const fovs = await p2.evaluate(async () => {
     const h = window.__mvE2e!;
@@ -272,7 +272,7 @@ test('framing: the ship stays in frame at both lane edges at every aspect, throu
     const page = await ctx.newPage();
     await openApp(page, '&tier=3');
     await nodeWait(800);
-    await page.mouse.click(w / 2, h * 0.7);
+    await clickLaunch(page);
     await nodeWait(600);
     for (const edge of [1, -1]) {
       await page.mouse.move(edge > 0 ? w - 2 : 1, h * 0.6);

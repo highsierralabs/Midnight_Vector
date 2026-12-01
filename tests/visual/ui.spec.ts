@@ -52,6 +52,17 @@ const nodeWait = (ms: number): Promise<void> => new Promise((done) => { setTimeo
  */
 const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true } as const;
 
+/**
+ * E7 (amendment SS): only LAUNCH launches, and a gesture row may not read the page before its gesture. So the centre of
+ * LAUNCH is written here for the two shapes those rows use, the gpu project's 1920x1080 and PHONE, and the rows
+ * 'setup: LAUNCH is where the gesture rows press' fail if the layout moves the button from under either point.
+ */
+const LAUNCH_AT = { x: 960, y: 870 } as const;
+const PHONE_LAUNCH_AT = { x: 422, y: 226 } as const;
+/** A point on the title that is on no button, in each shape: a press there must start nothing. */
+const EMPTY_AT = { x: 960, y: 560 } as const;
+const PHONE_EMPTY_AT = { x: 100, y: 150 } as const;
+
 // ---- A27, DI-90: test:software runs tests/visual under the software project, at 640x360 on SwiftShader. Every row in
 // this file is a DOM row on a three-free page, or the app at the gpu project's 1920x1080, so none is meant for software:
 // the input chord, the gesture click and the firstshow panels assume the gpu viewport and fail there. Each row is
@@ -425,21 +436,36 @@ test.describe('input: mouse corner, touch', () => {
 // ---- gesture: A4. Nothing below may evaluate, use a locator, or wait on anything but time before its gesture. ----
 
 test.describe('gesture:', () => {
-  test('a mouse click launches inside pointerup and click, with audio running', async ({ page }) => {
+  test('a mouse click on LAUNCH launches inside pointerup and click, with audio running', async ({ page }) => {
     await page.goto(url({ audioprobe: 1 }));
-    await page.mouse.click(640, 360);
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
     const launches = await callNames(page, 'launch');
     expect(launches.map((c) => c.event)).toEqual(['pointerup', 'click']);
     for (const c of launches) expect(c.audio).toBe('running');
   });
 
-  test('key a launches with audio running', async ({ page }) => {
+  // E7 (amendment SS): Enter, where a letter key was. LAUNCH holds the focus at load, so the key launches in its keydown
+  // and the button's own click, which Enter also makes, asks a second time.
+  test('Enter launches with audio running', async ({ page }) => {
+    await page.goto(url({ audioprobe: 1 }));
+    await page.keyboard.press('Enter');
+    const launches = await callNames(page, 'launch');
+    expect(launches.map((c) => c.event)).toEqual(['keydown', 'click']);
+    for (const c of launches) expect(c.audio).toBe('running');
+  });
+
+  test('SS-A6: key a, a click on the empty title and a click that ends off LAUNCH launch nothing', async ({ page }) => {
     await page.goto(url({ audioprobe: 1 }));
     await page.keyboard.press('a');
-    const launches = await callNames(page, 'launch');
-    expect(launches.length).toBe(1);
-    expect(launches[0]!.event).toBe('keydown');
-    expect(launches[0]!.audio).toBe('running');
+    await page.keyboard.press('KeyW');
+    await page.keyboard.press('Digit1');
+    await page.mouse.click(EMPTY_AT.x, EMPTY_AT.y);
+    await page.mouse.click(640, 200);
+    await page.mouse.move(LAUNCH_AT.x, LAUNCH_AT.y);
+    await page.mouse.down();
+    await page.mouse.move(EMPTY_AT.x, EMPTY_AT.y, { steps: 4 });
+    await page.mouse.up();
+    expect(await callNames(page, 'launch')).toEqual([]);
   });
 
   test('a page left alone for 2 s has not launched', async ({ page }) => {
@@ -475,9 +501,9 @@ test.describe('gesture:', () => {
     expect(await callNames(page, 'launch')).toEqual([]);
   });
 
-  test('a right click, M, P and Shift do not launch', async ({ page }) => {
+  test('a right click on LAUNCH, M, P and Shift do not launch', async ({ page }) => {
     await page.goto(url({ audioprobe: 1 }));
-    await page.mouse.click(640, 360, { button: 'right' });
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y, { button: 'right' });
     await page.keyboard.press('KeyM');
     await page.keyboard.press('KeyP');
     await page.keyboard.press('Shift');
@@ -486,8 +512,8 @@ test.describe('gesture:', () => {
 
   test('no launch once the mode has left DEMO', async ({ page }) => {
     await page.goto(url({ state: 'play' }));
-    await page.keyboard.press('a');
-    await page.mouse.click(640, 360);
+    await page.keyboard.press('Enter');
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
     expect(await callNames(page, 'launch')).toEqual([]);
   });
 
@@ -518,7 +544,8 @@ test.describe('gesture:', () => {
       b.focus();
     });
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('outside');
-    await page.keyboard.press('a');
+    // E7 (amendment SS): Space, which launches from anywhere but an option; a letter key no longer does.
+    await page.keyboard.press('Space');
     expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
     await page.evaluate(() => { window.__ui!.step(2); });
     await expect(page.locator('#outside')).toBeVisible();
@@ -532,20 +559,22 @@ test.describe('gesture:', () => {
 test.describe('gesture: touch', () => {
   test.use(PHONE);
 
-  test('a touch tap launches with audio running', async ({ page }) => {
+  test('a touch tap on LAUNCH launches with audio running', async ({ page }) => {
     await page.goto(url({ audioprobe: 1 }));
-    await page.touchscreen.tap(200, 200);
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
     const launches = await callNames(page, 'launch');
     expect(launches.length).toBeGreaterThanOrEqual(1);
     expect(launches[0]!.event).toBe('pointerup');
     for (const c of launches) expect(c.audio).toBe('running');
   });
 
-  test('a touch drag launches on pointerup, with no click, and audio running', async ({ page, context }) => {
+  // E7 (amendment SS): the finger goes down on LAUNCH. A touch pointer is captured by the element it lands on, so the
+  // slide that follows still ends on the button: pointerup, and no click.
+  test('a finger that lands on LAUNCH and slides launches on pointerup, with no click, and audio running', async ({ page, context }) => {
     await page.goto(url({ audioprobe: 1 }));
     const cdp = await context.newCDPSession(page);
-    await touch(cdp, 'touchStart', [{ x: 100, y: 300, id: 1 }]);
-    for (let i = 1; i <= 8; i++) await touch(cdp, 'touchMove', [{ x: 100 + i * 15, y: 300 - i * 6, id: 1 }]);
+    await touch(cdp, 'touchStart', [{ x: PHONE_LAUNCH_AT.x, y: PHONE_LAUNCH_AT.y, id: 1 }]);
+    for (let i = 1; i <= 8; i++) await touch(cdp, 'touchMove', [{ x: PHONE_LAUNCH_AT.x + i * 15, y: PHONE_LAUNCH_AT.y - i * 6, id: 1 }]);
     await touch(cdp, 'touchEnd', []);
     const launches = await callNames(page, 'launch');
     expect(launches.map((c) => c.event)).toEqual(['pointerup']);
@@ -553,10 +582,22 @@ test.describe('gesture: touch', () => {
     await cdp.detach();
   });
 
-  test('touch pointerdown alone does not launch', async ({ page, context }) => {
+  test('SS-A6: a tap on the empty title, and a drag across it, launch nothing', async ({ page, context }) => {
+    await page.goto(url({ audioprobe: 1 }));
+    await page.touchscreen.tap(PHONE_EMPTY_AT.x, PHONE_EMPTY_AT.y);
+    const cdp = await context.newCDPSession(page);
+    await touch(cdp, 'touchStart', [{ x: PHONE_EMPTY_AT.x, y: PHONE_EMPTY_AT.y, id: 1 }]);
+    for (let i = 1; i <= 8; i++) await touch(cdp, 'touchMove', [{ x: PHONE_EMPTY_AT.x + i * 40, y: PHONE_EMPTY_AT.y + i * 9, id: 1 }]);
+    await touch(cdp, 'touchEnd', []);
+    await page.waitForTimeout(100);
+    expect(await callNames(page, 'launch')).toEqual([]);
+    await cdp.detach();
+  });
+
+  test('touch pointerdown on LAUNCH alone does not launch', async ({ page, context }) => {
     await page.goto(url({ audioprobe: 1 }));
     const cdp = await context.newCDPSession(page);
-    await touch(cdp, 'touchStart', [{ x: 100, y: 300, id: 1 }]);
+    await touch(cdp, 'touchStart', [{ x: PHONE_LAUNCH_AT.x, y: PHONE_LAUNCH_AT.y, id: 1 }]);
     await page.waitForTimeout(100);
     expect(await callNames(page, 'launch')).toEqual([]);
     await touch(cdp, 'touchEnd', []);
@@ -564,17 +605,19 @@ test.describe('gesture: touch', () => {
     await cdp.detach();
   });
 
-  test('a tap that launches does not also open the menu under the finger, and the button works a moment later', async ({ page }) => {
+  // E7 (amendment SS): the tap is on LAUNCH, the only place that launches. The HUD still replaces the title between
+  // pointerup and the click that follows it, so the click lands on whatever the HUD has there. LAUNCH and II do not
+  // overlap in this layout, so the tap can no longer be put on II; the 36-tick guard in src/ui/index.ts stays for a
+  // layout where they would, and this row holds what a player sees: one launch, no pause.
+  test('a tap that launches does not also open the menu, and the menu button works a moment later', async ({ page }) => {
     await page.goto(url({ state: 'play' }));
     const m = await rectOf(page, '[data-mv="menu-button"]');
     expect(m.w).toBeGreaterThanOrEqual(44);
     await page.goto(url());
-    // The race made certain: the HUD replaces the title between pointerup and the click that follows it. Not a gesture
-    // test, so this evaluate does no harm. Without the guard in src/ui/index.ts this records a togglePause.
     await page.evaluate(() => {
-      document.querySelector('[data-mv="title"]')!.addEventListener('pointerup', () => { window.__ui!.step(2); });
+      document.querySelector('[data-mv="launch"]')!.addEventListener('pointerup', () => { window.__ui!.step(2); });
     });
-    await page.touchscreen.tap(m.x + m.w / 2, m.y + m.h / 2);
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
     await page.waitForTimeout(100);
     await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
     expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
@@ -592,10 +635,10 @@ test.describe('gesture: touch', () => {
 // on a timer, which touches the page no more than time does. ----
 
 test.describe('gesture: boot', () => {
-  test('while the host reports loading the prompt reads LOADING and a key or click launches nothing; once running a key launches', async ({ page }, info) => {
+  test('while the host reports loading the prompt reads LOADING and a key or click launches nothing; once running Enter launches', async ({ page }, info) => {
     await page.goto(url({ boot: 'loading', bootms: 1500 }));
-    await page.keyboard.press('a');
-    await page.mouse.click(640, 360);
+    await page.keyboard.press('Space');
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
     await page.keyboard.press('Enter');
     expect(await callNames(page, 'launch')).toEqual([]);
     await expect(page.locator('html')).toHaveAttribute('data-mv-boot', 'loading');
@@ -604,8 +647,9 @@ test.describe('gesture: boot', () => {
     await saveShot(page, info, 'title-loading');
     await expect(page.locator('html')).toHaveAttribute('data-mv-boot', 'running', { timeout: 5000 });
     await expect(page.getByRole('button', { name: 'LAUNCH', exact: true })).toBeVisible();
-    await page.keyboard.press('a');
-    expect((await callNames(page, 'launch')).length).toBe(1);
+    await page.keyboard.press('Enter');
+    // The keydown and the focused button's own click, and nothing queued from the presses made while loading.
+    expect((await callNames(page, 'launch')).map((c) => c.event)).toEqual(['keydown', 'click']);
   });
 });
 
@@ -614,7 +658,7 @@ test.describe('gesture: boot, touch', () => {
 
   test('while loading the prompt reads LOADING in place of LAUNCH, and a tap launches nothing', async ({ page }, info) => {
     await page.goto(url({ boot: 'loading' }));
-    await page.touchscreen.tap(200, 200);
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
     await page.waitForTimeout(100);
     expect(await callNames(page, 'launch')).toEqual([]);
     await expect(page.getByRole('button', { name: 'LOADING' })).toBeVisible();
@@ -1110,7 +1154,7 @@ test.describe('alloc:', () => {
 // what is already drawn. ----
 
 /** DI-83's limit (2), applied to the dev page: every frame in the 2 s after the click, other than the click frame. */
-const FIRST_SHOW = { frameMs: 33, windowMs: 2000, escWindowMs: 1000, click: { x: 960, y: 700 } } as const;
+const FIRST_SHOW = { frameMs: 33, windowMs: 2000, escWindowMs: 1000, click: LAUNCH_AT } as const;
 /** The old path: the HUD and the menu not drawn at all in DEMO, and no layer of their own. */
 const OLD_PATH_CSS = '.mv-ui[data-view~="title"] > .mv-hud, .mv-ui[data-view~="title"] > .mv-cruise { display: none !important; } .mv-hud, .mv-cruise { will-change: auto !important; }';
 
@@ -1254,8 +1298,11 @@ async function warmProblems(page: Page): Promise<string[]> {
   if (w.hitResume.inside !== null) p.push(`a pointer on the hidden Resume hits ${w.hitResume.at} in ${w.hitResume.inside}`);
   if (await page.getByRole('button', { name: 'Open cruise menu' }).count() !== 0) p.push('the hidden menu button is in the accessibility tree');
   if (await page.getByRole('button', { name: 'RESUME' }).count() !== 0) p.push('the hidden Resume is in the accessibility tree');
-  // E6 (amendment LH): Tab from the title's last start button, as it ran from the one launch button before LH.
-  await page.evaluate(() => { document.querySelector<HTMLElement>('[data-mv="launch-nohud"]')!.focus(); });
+  // E7 (amendment SS): Tab from the title's last control, the last option shown, as it ran from the last start button before.
+  await page.evaluate(() => {
+    const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-mv="setup"] button')).filter((b) => b.getClientRects().length > 0);
+    shown[shown.length - 1]!.focus();
+  });
   await page.keyboard.press('Tab');
   const focused = await page.evaluate(() => document.activeElement?.closest('[data-mv="hud"], [data-mv="cruise"]')?.getAttribute('data-mv') ?? null);
   if (focused !== null) p.push(`Tab reaches the hidden ${focused}`);
@@ -2158,7 +2205,7 @@ async function measureContrast(page: Page, selectors: readonly string[]): Promis
   }), selectors);
   const inset = specs.filter((s) => s.inset).map((s) => s.selector);
   if (inset.length > 0) console.log(`contrast measured inside border or padding: ${inset.join(', ')}`);
-  await page.addStyleTag({ content: `.mv-ui *, .mv-ui *::before, .mv-ui *::after { animation: none !important; } .mv-ui [data-mv], .mv-ui .mv-label, .mv-ui p, .mv-ui li, .mv-ui b, .mv-ui button, .mv-ui button span { color: transparent !important; text-shadow: none !important; }` });
+  await page.addStyleTag({ content: `.mv-ui *, .mv-ui *::before, .mv-ui *::after { animation: none !important; } .mv-ui [data-mv], .mv-ui .mv-label, .mv-ui p, .mv-ui li, .mv-ui b, .mv-ui button, .mv-ui button span, .mv-ui .mv-setup-label { color: transparent !important; text-shadow: none !important; }` });
   const rows: ContrastRow[] = [];
   for (const s of specs) {
     const m = /rgba?\((\d+), (\d+), (\d+)/.exec(s.color);
@@ -2169,12 +2216,26 @@ async function measureContrast(page: Page, selectors: readonly string[]): Promis
     const lums: number[] = [];
     for (let i = 0; i < img.data.length; i += 4) lums.push(luminance(img.data[i]!, img.data[i + 1]!, img.data[i + 2]!));
     lums.sort((a, b) => a - b);
-    const bg = lums[Math.floor(lums.length * 0.95)] ?? 0;
+    // The worst of the background for this text: its light end under light text and, since amendment SS put dark type
+    // on LAUNCH and on a pressed option, its dark end under text darker than the middle of what it sits on.
+    const mid = lums[Math.floor(lums.length * 0.5)] ?? 0;
+    const bg = lums[Math.floor(lums.length * (text < mid ? 0.05 : 0.95))] ?? 0;
     const large = s.px >= 18.66 && s.weight >= 700;
     rows.push({ selector: s.selector, ratio: contrast(text, bg), need: large ? 3 : 4.5 });
   }
   return rows;
 }
+
+/**
+ * E7 (amendment SS): the title's text. LAUNCH's label where the two start buttons' were, and the option rows: a label,
+ * an option that is not chosen and one that is.
+ */
+const TITLE_TEXT = [
+  '.mv-tagline', '[data-mv="best"]', '.mv-legend.mv-if-fine', '.mv-launch > .mv-launch-label',
+  '.mv-setup-label', '[data-mv="pov-cockpit"]', '[data-mv="pov-chase"]', '[data-mv="hud-off"]', '[data-mv="fs-on"]',
+];
+/** On a screen under 480 px high the tagline is not shown (ui.css), so it is not text to measure there. */
+const TITLE_TEXT_SHORT = TITLE_TEXT.filter((s) => s !== '.mv-tagline');
 
 test.describe('contrast:', () => {
   for (const bg of ['white', 'scene'] as const) {
@@ -2193,11 +2254,29 @@ test.describe('contrast:', () => {
   test('title text over the scene', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(url({ state: 'title' }));
-    const rows = await measureContrast(page, ['.mv-tagline', '[data-mv="best"]', '.mv-legend.mv-if-fine',
-      // E6 (amendment LH): both start buttons' labels, where the one prompt span was.
-      '.mv-launch-hud > .mv-launch-label', '.mv-launch-nohud > .mv-launch-label']);
+    const rows = await measureContrast(page, TITLE_TEXT);
     console.log(`contrast title: ${rows.map((r) => `${r.selector} ${r.ratio.toFixed(2)}`).join(', ')}`);
     for (const r of rows) expect(r.ratio, `${r.selector} needs ${r.need}`).toBeGreaterThanOrEqual(r.need);
+  });
+
+  for (let palette = 0; palette < 6; palette++) {
+    test(`title text over the scene on a phone on its side, palette ${palette}`, async ({ page }) => {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.goto(url({ state: 'title', palette }));
+      await expect(page.locator('.mv-title .mv-tagline')).toBeHidden();
+      const rows = await measureContrast(page, TITLE_TEXT_SHORT);
+      console.log(`contrast title 844x390 palette ${palette}: lowest ${Math.min(...rows.map((r) => r.ratio)).toFixed(2)}`);
+      for (const r of rows) expect(r.ratio, `${r.selector} needs ${r.need}`).toBeGreaterThanOrEqual(r.need);
+    });
+  }
+
+  test('control: LAUNCH in light type on its light fill fails, so dark text is measured against the dark end', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(url({ state: 'title' }));
+    await page.addStyleTag({ content: '.mv-ui .mv-launch { color: #ffe9a8; }' });
+    const rows = await measureContrast(page, ['.mv-launch > .mv-launch-label']);
+    console.log(`contrast control, light LAUNCH type: ${rows[0]!.ratio.toFixed(2)}`);
+    expect(rows[0]!.ratio).toBeLessThan(rows[0]!.need);
   });
 
   test('control: a panel alpha of .2 fails over white', async ({ page }) => {
@@ -3908,7 +3987,7 @@ test.describe('app: fullscreen', () => {
     test('844x390 then 390x844: a tap launches, a tap on II opens CRUISE, a tap on FULLSCREEN engages, and a rotation is followed, to the rotate gate', async ({ page }, info) => {
       test.setTimeout(120_000);
       await openApp(page);
-      await page.touchscreen.tap(422, 120);
+      await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
       await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
       // Past the 36-tick guard that keeps a launching tap from also pressing II.
       await nodeWait(800);
@@ -4216,57 +4295,157 @@ for (const v of FH_REVIEW) {
   });
 }
 
-// ---- Amendment LH: LAUNCH and LAUNCH - NO HUD on the title (plan section 7, A42 to A46) ----
+// ---- Amendment SS: setup options on the start screen (plan section 7, SS-A1 to SS-A9). It replaces amendment LH's two
+// start buttons, whose rows A42 to A46 stood here: the HUD choice is the HUD row, and only LAUNCH launches. ----
 
 const SETTINGS_SHOWN = '{"music":0.8,"sfx":0.8,"muted":false,"quality":"auto","reduced":null,"hideHud":false}';
 
-const storedHide = async (page: Page): Promise<unknown> =>
-  ((await stored(page)).settings as { hideHud?: unknown } | null)?.hideHud;
+const storedSetting = async (page: Page, key: string): Promise<unknown> =>
+  ((await stored(page)).settings as Record<string, unknown> | null)?.[key];
+const storedHide = (page: Page): Promise<unknown> => storedSetting(page, 'hideHud');
 
 const activeHook = (page: Page): Promise<string | null> =>
   page.evaluate(() => document.activeElement?.getAttribute('data-mv') ?? null);
 
-interface StartButton { hook: string; x: number; y: number; w: number; h: number }
-
-async function startButtons(page: Page): Promise<StartButton[]> {
-  return page.evaluate(() => Array.from(document.querySelectorAll('.mv-launch'), (b) => {
-    const r = b.getBoundingClientRect();
-    return { hook: b.getAttribute('data-mv') ?? '', x: r.left, y: r.top, w: r.width, h: r.height };
-  }));
+interface SetupButton { hook: string; text: string; pressed: string | null; x: number; y: number; w: number; h: number }
+interface SetupRead {
+  /** The label of every start button on the title. */
+  launches: string[];
+  launch: { x: number; y: number; w: number; h: number };
+  /** How far the title's content runs past its box. */
+  overflowX: number; overflowY: number;
+  /** Each option row that is shown: its accessible name and its buttons. */
+  groups: { name: string; buttons: SetupButton[] }[];
 }
 
-function expectStartButtonsFit(rows: StartButton[], vw: number, vh: number): void {
-  expect(rows.map((r) => r.hook)).toEqual(['launch', 'launch-nohud']);
-  for (const r of rows) {
-    expect(r.w, `${r.hook} width`).toBeGreaterThanOrEqual(44);
-    expect(r.h, `${r.hook} height`).toBeGreaterThanOrEqual(44);
-    expect(r.x, `${r.hook} left`).toBeGreaterThanOrEqual(0);
-    expect(r.y, `${r.hook} top`).toBeGreaterThanOrEqual(0);
-    expect(r.x + r.w, `${r.hook} right`).toBeLessThanOrEqual(vw);
-    expect(r.y + r.h, `${r.hook} bottom`).toBeLessThanOrEqual(vh);
+async function readSetup(page: Page): Promise<SetupRead> {
+  return page.evaluate(() => {
+    const title = document.querySelector<HTMLElement>('[data-mv="title"]')!;
+    const box = (el: Element): { x: number; y: number; w: number; h: number } => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    };
+    return {
+      launches: Array.from(title.querySelectorAll('.mv-launch'), (b) => b.querySelector('.mv-launch-label')?.textContent ?? ''),
+      launch: box(title.querySelector('[data-mv="launch"]')!),
+      overflowX: title.scrollWidth - title.clientWidth,
+      overflowY: title.scrollHeight - title.clientHeight,
+      groups: Array.from(title.querySelectorAll('[role="group"]')).filter((g) => g.getClientRects().length > 0).map((g) => ({
+        name: document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent ?? '',
+        buttons: Array.from(g.querySelectorAll('button'), (b) => ({
+          hook: b.getAttribute('data-mv') ?? '', text: b.textContent ?? '', pressed: b.getAttribute('aria-pressed'), ...box(b),
+        })),
+      })),
+    };
+  });
+}
+
+/** The pressed button of each row shown, in row order. */
+const pressedOf = (r: SetupRead): string[] => r.groups.flatMap((g) => g.buttons.filter((b) => b.pressed === 'true').map((b) => b.hook));
+
+const ALL_ROWS = ['POV:CHASE/COCKPIT/NOSE', 'HUD:ON/OFF', 'SCREEN:CLEAN/CRT', 'FULL SCREEN:OFF/ON'] as const;
+
+/** SS-A1: one LAUNCH, the rows, every button inside the viewport at the target size, none on another, nothing scrolling. */
+function setupProblems(r: SetupRead, vw: number, vh: number, minTarget: number, rows: readonly string[] = ALL_ROWS): string[] {
+  const p: string[] = [];
+  if (r.launches.join('|') !== 'LAUNCH') p.push(`start buttons: ${r.launches.join('|')}`);
+  const got = r.groups.map((g) => `${g.name}:${g.buttons.map((b) => b.text).join('/')}`);
+  if (got.join(' ; ') !== rows.join(' ; ')) p.push(`rows: ${got.join(' ; ')}`);
+  if (r.overflowX > 0 || r.overflowY > 0) p.push(`the title scrolls: ${r.overflowX} x ${r.overflowY} px past its box`);
+  const all = [{ hook: 'launch', ...r.launch }, ...r.groups.flatMap((g) => g.buttons)];
+  for (const b of all) {
+    if (b.w < minTarget || b.h < minTarget) p.push(`${b.hook} is ${b.w.toFixed(1)} x ${b.h.toFixed(1)}, under ${minTarget}`);
+    if (b.x < 0 || b.y < 0 || b.x + b.w > vw || b.y + b.h > vh) p.push(`${b.hook} leaves the viewport`);
   }
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      const a = all[i]!;
+      const b = all[j]!;
+      // LAUNCH is skewed, so its box is wider than its ink; half a pixel of slack covers rounding only.
+      if (a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5) p.push(`${a.hook} overlaps ${b.hook}`);
+    }
+  }
+  for (const g of r.groups) {
+    const on = g.buttons.filter((b) => b.pressed === 'true').length;
+    if (on !== 1) p.push(`${g.name} has ${on} pressed`);
+  }
+  return p;
 }
 
-test.describe('launch: hud choice', () => {
-  test('A42: the title has LAUNCH and LAUNCH - NO HUD, each a 44 px target inside the viewport', async ({ page }, info) => {
+const inside = (at: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }): boolean =>
+  at.x > r.x + 8 && at.x < r.x + r.w - 8 && at.y > r.y + 8 && at.y < r.y + r.h - 8;
+
+test.describe('setup:', () => {
+  test('SS-A1: one LAUNCH and the four option rows, inside the viewport, at 1920x1080 and 1280x720', async ({ page }, info) => {
     await page.goto(url());
     await expect(page.getByRole('button', { name: 'LAUNCH', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'LAUNCH - NO HUD', exact: true })).toBeVisible();
-    const vp = page.viewportSize()!;
-    expectStartButtonsFit(await startButtons(page), vp.width, vp.height);
-    await saveShot(page, info, 'lh-title');
+    await expect(page.getByRole('button', { name: 'LAUNCH - NO HUD', exact: true })).toHaveCount(0);
+    for (const name of ['POV', 'HUD', 'SCREEN', 'FULL SCREEN']) await expect(page.getByRole('group', { name, exact: true })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'POV', exact: true }).getByRole('button', { name: 'COCKPIT', pressed: false })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'POV', exact: true }).getByRole('button', { name: 'CHASE', pressed: true })).toBeVisible();
+    expect(setupProblems(await readSetup(page), 1920, 1080, 24)).toEqual([]);
+    await saveShot(page, info, 'ss-title');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    expect(setupProblems(await readSetup(page), 1280, 720, 24)).toEqual([]);
   });
 
-  test('A43: LAUNCH - NO HUD launches with the HUD hidden and stored, the CRUISE box ticked, and the box switches it back', async ({ page }) => {
+  test('LAUNCH is where the gesture rows press, and the empty point is on no button', async ({ page }) => {
     await page.goto(url());
-    expect(await activeHook(page), 'defaults focus LAUNCH').toBe('launch');
-    await clickCentre(page, '[data-mv="launch-nohud"]');
-    expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
+    const r = await readSetup(page);
+    expect(inside(LAUNCH_AT, r.launch), `LAUNCH at ${JSON.stringify(r.launch)}`).toBe(true);
+    expect(await page.evaluate((at) => document.elementFromPoint(at.x, at.y)?.closest('button') === null, EMPTY_AT)).toBe(true);
+  });
+
+  test('control: a row drawn over LAUNCH, and a second pressed button, are both found', async ({ page }) => {
+    await page.goto(url());
+    await page.addStyleTag({ content: '.mv-ui .mv-setup { margin-top: -4em; }' });
+    await page.evaluate(() => { document.querySelector('[data-mv="pov-nose"]')!.setAttribute('aria-pressed', 'true'); });
+    const p = setupProblems(await readSetup(page), 1920, 1080, 24);
+    console.log(`SETUP control: ${p.join('; ')}`);
+    expect(p.some((s) => s.startsWith('launch overlaps'))).toBe(true);
+    expect(p).toContain('POV has 2 pressed');
+  });
+
+  test('SS-A2: POV chooses the camera, shows it and stores it, C steps it on the title, and the CRUISE card names it', async ({ page }) => {
+    await page.goto(url());
+    expect(pressedOf(await readSetup(page))).toEqual(['pov-chase', 'hud-on', 'screen-crt', 'fs-off']);
+    await clickCentre(page, '[data-mv="pov-cockpit"]');
+    expect(pressedOf(await readSetup(page))[0]).toBe('pov-cockpit');
+    expect(await storedSetting(page, 'cam')).toBe('cockpit');
+    await clickCentre(page, '[data-mv="pov-nose"]');
+    expect(pressedOf(await readSetup(page))[0]).toBe('pov-nose');
+    await page.keyboard.press('KeyC');
+    expect(pressedOf(await readSetup(page))[0]).toBe('pov-chase');
+    expect(await storedSetting(page, 'cam')).toBe('chase');
+    // Mount sends the stored camera; then the two presses and the key.
+    expect((await callNames(page, 'setCamMode')).map((c) => c.args[0])).toEqual([0, 1, 2, 0]);
+    // The pressed button again writes nothing.
+    await clickCentre(page, '[data-mv="pov-chase"]');
+    expect((await callNames(page, 'setCamMode')).length).toBe(4);
+    expect(await callNames(page, 'launch')).toEqual([]);
+
+    await clickCentre(page, '[data-mv="pov-cockpit"]');
+    await clickCentre(page, '[data-mv="launch"]');
+    await step(page, 2);
+    await page.keyboard.press('Escape');
+    await step(page, 2);
+    await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'cruise');
+    await expect(page.locator('[data-mv="camera"]')).toContainText('COCKPIT');
+  });
+
+  test('SS-A3: HUD OFF hides the HUD from the launch and stores it, the CRUISE box is ticked, and the box switches it back', async ({ page }) => {
+    await page.goto(url());
+    expect(await activeHook(page), 'LAUNCH holds the focus at load').toBe('launch');
+    await clickCentre(page, '[data-mv="hud-off"]');
     await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '1');
-    expect(await storedHide(page), 'stored at the launch').toBe(true);
+    expect(await storedHide(page), 'stored at the press').toBe(true);
+    expect(pressedOf(await readSetup(page))[1]).toBe('hud-off');
+    expect(await callNames(page, 'launch')).toEqual([]);
+    await clickCentre(page, '[data-mv="launch"]');
+    expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
     await step(page, 2);
     await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
-    expectReadouts(await hudVisibility(page), 'hidden', 'PLAY after LAUNCH - NO HUD');
+    expectReadouts(await hudVisibility(page), 'hidden', 'PLAY after HUD OFF');
 
     await page.keyboard.press('Escape');
     await step(page, 2);
@@ -4282,85 +4461,218 @@ test.describe('launch: hud choice', () => {
     expect(await storedHide(page)).toBe(false);
   });
 
-  test('A44: LAUNCH over a stored hidden HUD launches with the HUD shown, stored, and the box unticked', async ({ page }) => {
+  test('SS-A3: a stored hidden HUD shows as HUD OFF, LAUNCH keeps the focus and launches with it hidden; HUD ON brings it back', async ({ page }) => {
     await seedSettings(page, SETTINGS_HIDDEN);
     await page.goto(url());
     await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '1');
+    expect(pressedOf(await readSetup(page))[1]).toBe('hud-off');
+    expect(await activeHook(page)).toBe('launch');
+    await clickCentre(page, '[data-mv="hud-on"]');
+    await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '0');
+    expect(await storedHide(page)).toBe(false);
+    await clickCentre(page, '[data-mv="hud-off"]');
+    // The press left the focus on the option, where Space is that option's own: it launches nothing.
+    await page.keyboard.press('Space');
+    expect(await callNames(page, 'launch')).toEqual([]);
     await clickCentre(page, '[data-mv="launch"]');
     expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
-    await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '0');
-    expect(await storedHide(page)).toBe(false);
-    await expect(page.locator('[data-mv="hide-hud"]')).not.toBeChecked();
     await step(page, 2);
     await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
-    expectReadouts(await hudVisibility(page), 'visible', 'PLAY after LAUNCH');
-  });
-
-  test('A45: focus at load follows a stored hidden HUD, and a key launches that choice', async ({ page }) => {
-    await seedSettings(page, SETTINGS_HIDDEN);
-    await page.goto(url());
-    expect(await activeHook(page)).toBe('launch-nohud');
-    await page.keyboard.press('a');
-    expect((await callNames(page, 'launch')).length).toBe(1);
-    await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '1');
+    expectReadouts(await hudVisibility(page), 'hidden', 'PLAY after a stored HUD OFF');
     expect(await storedHide(page)).toBe(true);
   });
 
-  test('A45: with the HUD stored shown, focus is on LAUNCH and a key launches with the HUD', async ({ page }) => {
+  test('control: a launch with nothing chosen writes no setting', async ({ page }) => {
     await seedSettings(page, SETTINGS_SHOWN);
     await page.goto(url());
-    expect(await activeHook(page)).toBe('launch');
-    await page.keyboard.press('a');
-    expect((await callNames(page, 'launch')).length).toBe(1);
-    await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '0');
-    expect(await storedHide(page)).toBe(false);
-  });
-
-  test('A46: Tab to LAUNCH - NO HUD, then Enter, launches with the HUD hidden', async ({ page }) => {
-    await page.goto(url());
-    await page.keyboard.press('Tab');
-    expect(await activeHook(page)).toBe('launch-nohud');
-    await page.keyboard.press('Enter');
+    await clickCentre(page, '[data-mv="launch"]');
     expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
-    await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '1');
-    expect(await storedHide(page)).toBe(true);
+    expect(JSON.stringify((await stored(page)).settings), 'the seeded object, untouched').toBe(SETTINGS_SHOWN);
   });
 
-  test('control: a key with nothing focused keeps the stored choice and writes nothing, so A45 and A46 read the focus', async ({ page }) => {
+  test('SS-A4: SCREEN chooses the CRT, stores it, and the CRUISE box agrees', async ({ page }) => {
     await page.goto(url());
+    await clickCentre(page, '[data-mv="screen-clean"]');
+    expect(pressedOf(await readSetup(page))[2]).toBe('screen-clean');
+    expect(await storedSetting(page, 'crt')).toBe(false);
+    await clickCentre(page, '[data-mv="screen-crt"]');
+    expect(await storedSetting(page, 'crt')).toBe(true);
+    await clickCentre(page, '[data-mv="screen-clean"]');
+    // Mount sends the stored setting, on by default; then the three presses.
+    expect((await callNames(page, 'setCrt')).map((c) => c.args[0])).toEqual([true, false, true, false]);
+    await clickCentre(page, '[data-mv="launch"]');
+    await step(page, 2);
+    await page.keyboard.press('Escape');
+    await step(page, 2);
+    await expect(page.locator('[data-mv="crt"]')).not.toBeChecked();
+  });
+
+  test('SS-A5: FULL SCREEN ON enters and OFF leaves, both from the press, and the row and the CRUISE box show the real state', async ({ page }) => {
+    await page.addInitScript(installFsCounter);
+    await page.goto(url());
+    await fsAction(page, () => clickCentre(page, '[data-mv="fs-on"]'));
+    expect(await fsRead(page)).toMatchObject({ std: 'HTML', box: true, mode: 'demo' });
+    expect(pressedOf(await readSetup(page))[3]).toBe('fs-on');
+    expect(await callNames(page, 'launch')).toEqual([]);
+    // Left by the page itself, standing in for Esc or the browser: the row follows.
+    await fsAction(page, () => page.evaluate(() => document.exitFullscreen()));
+    expect(pressedOf(await readSetup(page))[3]).toBe('fs-off');
+    await fsAction(page, () => clickCentre(page, '[data-mv="fs-on"]'));
+    await fsAction(page, () => clickCentre(page, '[data-mv="fs-off"]'));
+    expect(await fsRead(page)).toMatchObject({ std: null, webkit: null, box: false, toggles: 0 });
+    expect(pressedOf(await readSetup(page))[3]).toBe('fs-off');
+  });
+
+  test('SS-A5: fullscreen entered on the title carries into the run, and the CRUISE box is ticked', async ({ page }) => {
+    await page.addInitScript(installFsCounter);
+    await page.goto(url());
+    await fsAction(page, () => clickCentre(page, '[data-mv="fs-on"]'));
+    await clickCentre(page, '[data-mv="launch"]');
+    await step(page, 2);
+    await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
+    expect(await fsRead(page)).toMatchObject({ std: 'HTML', box: true, toggles: 0 });
+    await fsAction(page, () => page.evaluate(() => document.exitFullscreen()));
+  });
+
+  for (const [name, script] of [['no element fullscreen', removeAllFullscreen], ['fullscreen not enabled', disableFullscreenFlags]] as const) {
+    test(`SS-A5: with ${name} the FULL SCREEN row is not there, and the other three still fit`, async ({ page }) => {
+      await page.addInitScript(script);
+      await page.goto(url());
+      await expect(page.locator('[data-mv="setup-fullscreen"]')).toBeHidden();
+      expect(setupProblems(await readSetup(page), 1920, 1080, 24, ALL_ROWS.slice(0, 3))).toEqual([]);
+      // The arrows step over the row that is not there.
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      expect(await activeHook(page)).toBe('screen-clean');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      expect(await activeHook(page), 'no FULL SCREEN button to the right of CRT').toBe('screen-crt');
+    });
+  }
+
+  test('SS-A7: Enter and Space on an option press that option and launch nothing; Space off the options launches', async ({ page }) => {
+    await page.goto(url({ audioprobe: 1 }));
+    await page.keyboard.press('Tab');
+    expect(await activeHook(page)).toBe('pov-chase');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    expect(pressedOf(await readSetup(page))[0]).toBe('pov-cockpit');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Space');
+    expect(pressedOf(await readSetup(page))[0]).toBe('pov-nose');
+    expect(await callNames(page, 'launch')).toEqual([]);
     await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
-    await page.keyboard.press('a');
-    expect((await callNames(page, 'launch')).length).toBe(1);
-    await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '0');
-    expect(await storedHide(page), 'nothing written when the choice is unchanged').toBeUndefined();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press('Space');
+    const launches = await callNames(page, 'launch');
+    expect(launches.map((c) => c.event)).toEqual(['keydown']);
+    expect(launches[0]!.audio).toBe('running');
+  });
+
+  test('SS-A8: the arrows walk LAUNCH and the options as they are drawn, two rows side by side', async ({ page }) => {
+    await page.goto(url());
+    const walk = async (keys: readonly string[]): Promise<(string | null)[]> => {
+      const seen: (string | null)[] = [];
+      for (const k of keys) {
+        await page.keyboard.press(k);
+        seen.push(await activeHook(page));
+      }
+      return seen;
+    };
+    expect(await walk(['ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowUp']))
+      .toEqual(['pov-chase', 'pov-cockpit', 'pov-nose', 'hud-on', 'fs-off', 'screen-crt', 'screen-clean', 'pov-chase', 'launch', 'launch']);
+    // An arrow moves the focus and nothing else.
+    expect(pressedOf(await readSetup(page))).toEqual(['pov-chase', 'hud-on', 'screen-crt', 'fs-off']);
+    expect(await callNames(page, 'launch')).toEqual([]);
+    // The focus ring shows on the button an arrow reached.
+    await page.keyboard.press('ArrowDown');
+    expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible') ?? false)).toBe(true);
+  });
+
+  test('SS-A8: in one column the arrows walk the rows in order, and Tab reaches every control once', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(url());
+    const seen: (string | null)[] = [];
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp']) {
+      await page.keyboard.press(k);
+      seen.push(await activeHook(page));
+    }
+    expect(seen).toEqual(['pov-chase', 'hud-on', 'screen-clean', 'fs-off', 'fs-off', 'fs-on', 'screen-crt']);
+    await page.evaluate(() => { document.querySelector<HTMLElement>('[data-mv="launch"]')!.focus(); });
+    const tabs: (string | null)[] = [];
+    for (let i = 0; i < 9; i++) {
+      await page.keyboard.press('Tab');
+      tabs.push(await activeHook(page));
+    }
+    expect(tabs).toEqual(['pov-chase', 'pov-cockpit', 'pov-nose', 'hud-on', 'hud-off', 'screen-clean', 'screen-crt', 'fs-off', 'fs-on']);
+  });
+
+  test('the option rows work while the host reports loading, and LAUNCH still waits', async ({ page }) => {
+    await page.goto(url({ boot: 'loading' }));
+    await clickCentre(page, '[data-mv="pov-nose"]');
+    await clickCentre(page, '[data-mv="hud-off"]');
+    expect(pressedOf(await readSetup(page)).slice(0, 2)).toEqual(['pov-nose', 'hud-off']);
+    await clickCentre(page, '[data-mv="launch"]');
+    expect(await callNames(page, 'launch')).toEqual([]);
   });
 });
 
-test.describe('launch: hud choice, touch', () => {
+test.describe('setup: touch', () => {
   test.use(PHONE);
 
-  test('A42: on a phone both start buttons are 44 px targets inside the viewport', async ({ page }, info) => {
+  test('SS-A1: on a phone on its side every option is a 44 px target inside the viewport, and nothing scrolls', async ({ page }, info) => {
     await page.goto(url());
-    expectStartButtonsFit(await startButtons(page), 844, 390);
-    await saveCssShot(page, info, 'lh-title-phone');
+    const r = await readSetup(page);
+    expect(setupProblems(r, 844, 390, 44)).toEqual([]);
+    expect(inside(PHONE_LAUNCH_AT, r.launch), `LAUNCH at ${JSON.stringify(r.launch)}`).toBe(true);
+    expect(await page.evaluate((at) => document.elementFromPoint(at.x, at.y)?.closest('button') === null, PHONE_EMPTY_AT)).toBe(true);
+    await saveCssShot(page, info, 'ss-title-phone');
   });
 
-  test('A46: a tap away from the buttons launches and keeps a stored hidden HUD', async ({ page }) => {
-    await seedSettings(page, SETTINGS_HIDDEN);
-    await page.goto(url());
-    const word = await rectOf(page, '[data-mv="wordmark"]');
-    await page.touchscreen.tap(word.x + word.w / 2, word.y + word.h / 2);
-    expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
-    await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '1');
-    expect(await storedHide(page)).toBe(true);
-  });
+  for (const v of [{ width: 667, height: 375 }, { width: 740, height: 360 }, { width: 932, height: 430 }, { width: 1180, height: 820 }, { width: 820, height: 1180 }]) {
+    test(`SS-A1: ${v.width}x${v.height} with touch`, async ({ page }) => {
+      await page.setViewportSize(v);
+      await page.goto(url());
+      expect(setupProblems(await readSetup(page), v.width, v.height, 44)).toEqual([]);
+    });
+  }
 
-  test('a tap on LAUNCH - NO HUD launches with the HUD hidden', async ({ page }) => {
+  test('SS-A2: a tap on COCKPIT chooses it and launches nothing; a tap on LAUNCH then launches', async ({ page }) => {
     await page.goto(url());
-    const b = await rectOf(page, '[data-mv="launch-nohud"]');
+    const b = await rectOf(page, '[data-mv="pov-cockpit"]');
     await page.touchscreen.tap(b.x + b.w / 2, b.y + b.h / 2);
+    expect(pressedOf(await readSetup(page))[0]).toBe('pov-cockpit');
+    expect(await callNames(page, 'launch')).toEqual([]);
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
     expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
-    await expect(page.locator('.mv-ui')).toHaveAttribute('data-hide-hud', '1');
+  });
+
+  test('SS-A9: as a screensaver the options fade and take no press; the tap that wakes the title changes nothing', async ({ page }) => {
+    await page.goto(url({ state: 'title' }));
+    const b = await rectOf(page, '[data-mv="pov-cockpit"]');
+    await page.evaluate(() => {
+      // The focus on an option, so the fade must also hand it back to LAUNCH.
+      document.querySelector<HTMLElement>('[data-mv="hud-off"]')!.focus();
+      const dev = window.__ui!;
+      dev.frame(dev.clock() + 31, { at: { chunk: 1, local: 0 } });
+    });
+    await expect(page.locator('[data-mv="title"]')).toHaveAttribute('data-attract', '1');
+    expect(await activeHook(page), 'the focus left the faded option').toBe('launch');
+    await expect(page.locator('[data-mv="launch"]')).toBeVisible();
+    await page.addStyleTag({ content: '.mv-ui * { transition: none !important; }' });
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-mv="setup"]')!).opacity)).toBe('0');
+    await page.touchscreen.tap(b.x + b.w / 2, b.y + b.h / 2);
+    await page.waitForTimeout(100);
+    expect(pressedOf(await readSetup(page))[0], 'the waking tap chose nothing').toBe('pov-chase');
+    expect(await callNames(page, 'launch')).toEqual([]);
+    // Awake again at the next frame, and the same tap now chooses.
+    await page.evaluate(() => {
+      const dev = window.__ui!;
+      dev.frame(dev.clock() + 0.5, { at: { chunk: 1, local: 0 } });
+    });
+    await expect(page.locator('[data-mv="title"]')).toHaveAttribute('data-attract', '0');
+    await page.touchscreen.tap(b.x + b.w / 2, b.y + b.h / 2);
+    expect(pressedOf(await readSetup(page))[0]).toBe('pov-cockpit');
   });
 });
 
@@ -4582,7 +4894,7 @@ test.describe('rotate: behaviour', () => {
     expect(await callNames(page, 'launch')).toEqual([]);
     await turn(page, SIDEWAYS);
     await expect(page.locator('.mv-ui')).toHaveAttribute('data-rotate', '0');
-    await page.touchscreen.tap(200, 200);
+    await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
     expect((await callNames(page, 'launch')).length).toBeGreaterThanOrEqual(1);
   });
 

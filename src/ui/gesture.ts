@@ -1,17 +1,12 @@
-// Which keys launch. Tab stays navigation for keyboard users, though it does grant activation, and M, P and C (T13: the
-// camera) have their own meaning. Escape grants no activation at all, so audio could not start on it even if it launched.
+// Which keys launch. Amendment SS: only the keys that press a button, Enter and Space, because the title now holds
+// options that the arrows and Tab move between, and a stray key must not start a run. Both grant activation, so audio
+// starts on them. index.ts leaves them to an option when the focus is on one.
 
-const NEVER = new Set<string>([
-  'Tab', 'Escape', 'CapsLock', 'NumLock', 'ScrollLock', 'ContextMenu', 'PrintScreen', 'Pause',
-  'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight',
-  'KeyM', 'KeyP', 'KeyC',
-]);
+const LAUNCH_KEYS = new Set<string>(['Enter', 'NumpadEnter', 'Space']);
 
 export function isLaunchKey(code: string, ctrl: boolean, alt: boolean, meta: boolean): boolean {
   if (ctrl || alt || meta) return false;
-  if (NEVER.has(code)) return false;
-  if (/^F\d{1,2}$/.test(code)) return false;
-  return !(code.startsWith('Audio') || code.startsWith('Browser') || code.startsWith('Media'));
+  return LAUNCH_KEYS.has(code);
 }
 
 /** src/input's steering and boost codes (keys.ts), which src/ui may not import: the keys that mean the ship. */

@@ -16,8 +16,12 @@ export interface Menu {
   toggleMute(): void;
   /** T13: the C key. The next camera, as if its radio had been chosen. */
   cycleCam(): void;
-  /** Amendment LH: a start button chose the HUD. The same setting as the HIDE HUD box, written only on a change. */
+  /** Amendment SS: the title's POV row chose a camera. The same setting as the camera button, written only on a change. */
+  chooseCam(m: CamMode): void;
+  /** The title's HUD row chose (amendment SS, LH before it). The same setting as the HIDE HUD box, written only on a change. */
   chooseHud(hide: boolean): void;
+  /** Amendment SS: the title's SCREEN row chose. The same setting as the CRT box, written only on a change. */
+  chooseCrt(on: boolean): void;
   /** Keydown on window: Tab with the focus outside the open dialog goes back into it. */
   guardTab(e: KeyboardEvent): void;
   /** The OS preference changed. Followed only while the player has set no override. */
@@ -35,6 +39,8 @@ function percent(v: number): string {
 export function createMenu(
   dom: UiDom, cmd: UiCommands, settings: Settings, store: StoreLike, setMutedChip: (on: boolean) => void,
   setHideHud: (on: boolean) => void, initialReduced: boolean,
+  /** Amendment SS: the camera, the HUD or the CRT setting changed, from either place, so the title's rows can follow. */
+  settingsChanged: () => void,
 ): Menu {
   let open = false;
 
@@ -97,6 +103,7 @@ export function createMenu(
     showCam(m);
     cmd.setCamMode(m);
     persist();
+    settingsChanged();
   }
   showCam(settings.cam);
   dom.cam.addEventListener('click', () => { setCam(nextCam(settings.cam)); });
@@ -112,14 +119,18 @@ export function createMenu(
     settings.hideHud = dom.hideHud.checked;
     setHideHud(settings.hideHud);
     persist();
+    settingsChanged();
   });
 
   // T14: the CRT screen. The post stack reads it from the next frame.
-  dom.crt.addEventListener('change', () => {
-    settings.crt = dom.crt.checked;
-    cmd.setCrt(settings.crt);
+  function setCrt(on: boolean): void {
+    settings.crt = on;
+    dom.crt.checked = on;
+    cmd.setCrt(on);
     persist();
-  });
+    settingsChanged();
+  }
+  dom.crt.addEventListener('change', () => { setCrt(dom.crt.checked); });
 
   // Tab wraps inside the dialog. Radio groups stop at their checked radio, so the two ends are stable controls.
   dom.cruise.addEventListener('keydown', (e) => {
@@ -170,13 +181,16 @@ export function createMenu(
     },
     toggleMute() { setMuted(!settings.muted); },
     cycleCam() { setCam(nextCam(settings.cam)); },
+    chooseCam(m) { if (m !== settings.cam) setCam(m); },
     chooseHud(hide) {
       if (hide === settings.hideHud) return;
       settings.hideHud = hide;
       dom.hideHud.checked = hide;
       setHideHud(hide);
       persist();
+      settingsChanged();
     },
+    chooseCrt(on) { if (on !== settings.crt) setCrt(on); },
     guardTab(e) {
       if (!open || e.code !== 'Tab') return;
       if (dom.cruise.contains(document.activeElement)) return;

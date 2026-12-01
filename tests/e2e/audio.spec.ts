@@ -2,7 +2,7 @@
 // recorder reports through console.log, read on the Node side (plan M5, the activation trap).
 import type { Browser, Page } from 'playwright/test';
 import { expect, test } from '../support/pw';
-import { audioRecorderScript, nodeWait, openAppUntouched, type ConsoleLog } from './lib/app';
+import { LAUNCH_AT, PHONE_LAUNCH_AT, audioRecorderScript, nodeWait, openAppUntouched, type ConsoleLog } from './lib/app';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
 
@@ -40,7 +40,7 @@ test('mouse: nothing before the gesture, Escape does not count, a real click sta
   await nodeWait(500);
   const at = log.lines.length;
   assertCleanBeforeGesture(log, at);
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   const after = await afterGesture(log, at);
   const mode = await page.locator('html').getAttribute('data-mv-mode');
   console.log(`A20 mouse: before ${JSON.stringify(beforeGesture(log, at))}, after ${JSON.stringify(after.slice(0, 4))} (${after.length}), mode ${mode}`);
@@ -49,11 +49,11 @@ test('mouse: nothing before the gesture, Escape does not count, a real click sta
   expect(mode).toBe('play');
 });
 
-test('key a launches with a running context (A20)', async ({ page }) => {
+test('Enter launches with a running context (A20)', async ({ page }) => {
   const log = await untouched(page);
   const at = log.lines.length;
   assertCleanBeforeGesture(log, at);
-  await page.keyboard.press('KeyA');
+  await page.keyboard.press('Enter');
   const after = await afterGesture(log, at);
   console.log(`A20 key: ${JSON.stringify(after.slice(0, 3))}`);
   expect(after[0]).toBe('log AUDIOREC new AudioContext running');
@@ -71,22 +71,22 @@ test('touch tap launches with a running context (A20)', async ({ browser }) => {
   const log = await untouched(page);
   const at = log.lines.length;
   assertCleanBeforeGesture(log, at);
-  await page.touchscreen.tap(422, 120);
+  await page.touchscreen.tap(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y);
   const after = await afterGesture(log, at);
   console.log(`A20 tap: ${JSON.stringify(after.slice(0, 3))}`);
   expect(after[0]).toBe('log AUDIOREC new AudioContext running');
   await close();
 });
 
-test('touch drag with no click launches with a running context (A20)', async ({ browser }) => {
+test('a finger that lands on LAUNCH and slides, with no click, launches with a running context (A20)', async ({ browser }) => {
   const { page, close } = await touchPage(browser);
   const log = await untouched(page);
   const at = log.lines.length;
   assertCleanBeforeGesture(log, at);
   const cdp = await page.context().newCDPSession(page);
   const pt = (x: number, y: number) => [{ x, y, id: 1 }];
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(150, 200) });
-  for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(150 + i * 10, 200) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(PHONE_LAUNCH_AT.x, PHONE_LAUNCH_AT.y) });
+  for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(PHONE_LAUNCH_AT.x + i * 10, PHONE_LAUNCH_AT.y) });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const after = await afterGesture(log, at);
   console.log(`A20 drag: ${JSON.stringify(after.slice(0, 3))}`);

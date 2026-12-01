@@ -14,10 +14,10 @@
 // frame before the click against the CPU profiler's own start (DI-83).
 import { chromium, type Browser, type Page } from 'playwright/test';
 import { expect, test } from '../../support/pw';
-import { nodeWait, openApp } from '../lib/app';
+import { LAUNCH_AT, nodeWait, openApp } from '../lib/app';
 
 const HITCH = { ownSyncMs: 8, frameMs: 33, clickOverCtorMs: 8, windowMs: 2000 } as const;
-const CLICK = { x: 960, y: 700 } as const;
+const CLICK = LAUNCH_AT;
 
 /** Faults for the controls. inside: busy-wait in the capture listener, inside the span. after: busy-wait in the bubble listener after the span is read. stall: busy-wait in the recorder's rAF callback on the first frame stallAt ms or more after the gesture. */
 interface Faults { insideMs?: number; afterMs?: number; stallAtMs?: number; stallMs?: number }

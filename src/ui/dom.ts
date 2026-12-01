@@ -20,10 +20,21 @@ export interface UiDom {
   readonly root: HTMLElement;
 
   readonly title: HTMLElement;
-  /** LAUNCH, with the HUD. Keeps the contract's `launch` hook. */
+  /** LAUNCH, the one start button (amendment SS). Keeps the contract's `launch` hook. */
   readonly launch: HTMLButtonElement;
-  /** Amendment LH: LAUNCH - NO HUD. */
-  readonly launchNoHud: HTMLButtonElement;
+  /**
+   * Amendment SS: the option rows under LAUNCH. Each button is one value of a remembered setting, pressed or not by
+   * aria-pressed. pov is indexed by CamMode. The fullscreen row is hidden where the browser has no element fullscreen.
+   */
+  readonly setup: HTMLElement;
+  readonly pov: readonly HTMLButtonElement[];
+  readonly hudOn: HTMLButtonElement;
+  readonly hudOff: HTMLButtonElement;
+  readonly screenClean: HTMLButtonElement;
+  readonly screenCrt: HTMLButtonElement;
+  readonly fsOff: HTMLButtonElement;
+  readonly fsOn: HTMLButtonElement;
+  readonly setupFsRow: HTMLElement;
   readonly best: Text;
 
   readonly hud: HTMLElement;
@@ -97,15 +108,41 @@ function rangeRow(doc: Document, label: string, hook: string): { row: HTMLElemen
   return { range, row: h(doc, 'label', { class: 'mv-row mv-slider' }, h(doc, 'span', { class: 'mv-label' }, label), range) };
 }
 
+/** Amendment SS: one option button. aria-pressed is written by title.ts, which knows the setting. */
+function choice(doc: Document, hook: string, text: string): HTMLButtonElement {
+  return h(doc, 'button', { type: 'button', class: 'mv-choice', 'data-mv': hook, 'aria-pressed': 'false' }, text);
+}
+
+/** Amendment SS: one option row, a group named by its label, as Synthwave City's start menu builds its rows. */
+function setupRow(doc: Document, id: string, label: string, buttons: readonly HTMLButtonElement[]): HTMLElement {
+  return h(doc, 'div', { class: 'mv-setup-row', 'data-mv': id },
+    h(doc, 'span', { class: 'mv-setup-label', id: `mv-${id}-label` }, label),
+    h(doc, 'div', { class: 'mv-choices', role: 'group', 'aria-labelledby': `mv-${id}-label` }, ...buttons));
+}
+
 export function buildDom(doc: Document, root: HTMLElement): UiDom {
   // Title.
   const best = doc.createTextNode('');
-  // Amendment LH: two start buttons. ui.css shows LOADING in LAUNCH until html[data-mv-boot] reads running (DI-95).
-  const launch = h(doc, 'button', { type: 'button', class: 'mv-launch mv-launch-hud', 'data-mv': 'launch' },
-    h(doc, 'span', { class: 'mv-launch-label' }, copy.LAUNCH_HUD),
+  // Amendment SS: one start button. ui.css shows LOADING in LAUNCH until html[data-mv-boot] reads running (DI-95).
+  const launch = h(doc, 'button', { type: 'button', class: 'mv-launch', 'data-mv': 'launch' },
+    h(doc, 'span', { class: 'mv-launch-label' }, copy.LAUNCH),
     h(doc, 'span', { class: 'mv-if-loading' }, copy.PROMPT_LOADING));
-  const launchNoHud = h(doc, 'button', { type: 'button', class: 'mv-launch mv-launch-nohud', 'data-mv': 'launch-nohud' },
-    h(doc, 'span', { class: 'mv-launch-label' }, copy.LAUNCH_NO_HUD));
+  // Amendment SS: the option rows. POV's buttons are in CamMode order, so title.ts indexes them by the setting.
+  const pov = [
+    choice(doc, 'pov-chase', copy.CAMERA_NAMES[0]!), choice(doc, 'pov-cockpit', copy.CAMERA_NAMES[1]!), choice(doc, 'pov-nose', copy.CAMERA_NAMES[2]!),
+  ];
+  const hudOn = choice(doc, 'hud-on', copy.CHOICE_ON);
+  const hudOff = choice(doc, 'hud-off', copy.CHOICE_OFF);
+  const screenClean = choice(doc, 'screen-clean', copy.CHOICE_CLEAN);
+  const screenCrt = choice(doc, 'screen-crt', copy.LABEL_CRT);
+  const fsOff = choice(doc, 'fs-off', copy.CHOICE_OFF);
+  const fsOn = choice(doc, 'fs-on', copy.CHOICE_ON);
+  const setupFsRow = setupRow(doc, 'setup-fullscreen', copy.SETUP_FULLSCREEN, [fsOff, fsOn]);
+  const setup = h(doc, 'div', { class: 'mv-setup', 'data-mv': 'setup' },
+    setupRow(doc, 'setup-pov', copy.SETUP_POV, pov),
+    setupRow(doc, 'setup-hud', copy.SETUP_HUD, [hudOn, hudOff]),
+    setupRow(doc, 'setup-screen', copy.SETUP_SCREEN, [screenClean, screenCrt]),
+    setupFsRow);
   const title = h(doc, 'div', { class: 'mv-title', 'data-mv': 'title', 'data-attract': '0' },
     h(doc, 'h1', { class: 'mv-wordmark', 'data-mv': 'wordmark', 'aria-label': 'Midnight Vector' },
       h(doc, 'span', { class: 'mv-wm mv-wm-top', 'aria-hidden': 'true' }, 'MIDNIGHT'),
@@ -114,7 +151,8 @@ export function buildDom(doc: Document, root: HTMLElement): UiDom {
     h(doc, 'div', { class: 'mv-title-bottom' },
       h(doc, 'p', { class: 'mv-tagline' }, copy.TAGLINE),
       h(doc, 'p', { class: 'mv-best', 'data-mv': 'best' }, best),
-      h(doc, 'div', { class: 'mv-launches' }, launch, launchNoHud),
+      launch,
+      setup,
       legend(doc, 'mv-if-fine', copy.LEGEND_KEYS),
       legend(doc, 'mv-if-coarse', copy.LEGEND_TOUCH)));
 
@@ -264,7 +302,7 @@ export function buildDom(doc: Document, root: HTMLElement): UiDom {
   );
 
   return {
-    root, title, launch, launchNoHud, best, hud, score, scoreEl, sync, syncEl, shields, overdrive, overdriveFill, km, sector, objective,
+    root, title, launch, setup, pov, hudOn, hudOff, screenClean, screenCrt, fsOff, fsOn, setupFsRow, best, hud, score, scoreEl, sync, syncEl, shields, overdrive, overdriveFill, km, sector, objective,
     menuButton, boostButton, popups, popupText, banner, bannerTitle, bannerObjective, bannerGrade, autoTag, live, rotate,
     cruise, resume, music: music.range, sfx: sfx.range, mute: mute.box, quality, cam, camName, autoLabel,
     fullscreen: fullscreen.box, fullscreenRow: fullscreen.row, hideHud: hideHud.box, crt: crt.box, reduced: reduced.box,

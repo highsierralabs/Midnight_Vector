@@ -3,7 +3,7 @@
 import type { Page } from 'playwright/test';
 import { COCKPIT_PANELS, COCKPIT_SLOTS, cockpitUnit, type CockpitRect } from '../../src/core/cockpit';
 import { decodePng } from '../art/support/png';
-import { HIDE_UI_STYLE, nodeWait, openApp } from '../e2e/lib/app';
+import { HIDE_UI_STYLE, LAUNCH_AT, clickLaunch, nodeWait, openApp } from '../e2e/lib/app';
 import { expect, test } from '../support/pw';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
@@ -26,9 +26,9 @@ function slotPx(r: CockpitRect, w: number, h: number, unit = cockpitUnit(w, h)):
   return { left: w / 2 + r.x0 * unit, right: w / 2 + r.x1 * unit, top: h - r.y1 * unit, bottom: h - r.y0 * unit };
 }
 
-async function launchInto(page: Page, cam: number, w: number, h: number): Promise<void> {
+async function launchInto(page: Page, cam: number): Promise<void> {
   await openApp(page, '&tier=3');
-  await page.mouse.click(w / 2, h * 0.5);
+  await clickLaunch(page);
   await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
   await page.evaluate((m) => { window.__mvE2e!.host.overrideCam?.(m as 0 | 1 | 2); }, cam);
   await expect(page.locator('#mv-ui')).toHaveAttribute('data-cam', CAMS[cam]!);
@@ -75,7 +75,7 @@ for (const size of SIZES) {
     test.use({ viewport: { width: size.w, height: size.h } });
 
     test('A10: in the cockpit each readout sits on its slot, and the scene drew a panel there', async ({ page }, info) => {
-      await launchInto(page, 1, size.w, size.h);
+      await launchInto(page, 1);
       const found = await rects(page);
       const problems = outside(found, size.w, size.h);
       console.log(`A10 ${size.name}: unit ${cockpitUnit(size.w, size.h).toFixed(2)} px; ${problems.length === 0 ? 'every readout inside its slot' : problems.join('; ')}`);
@@ -131,7 +131,7 @@ test.describe('A10 control', () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 
   test('with a cockpit unit from a reference aspect of 1.5 in the styles only, the readouts leave their slots', async ({ page }) => {
-    await launchInto(page, 1, 1024, 768);
+    await launchInto(page, 1);
     expect(outside(await rects(page), 1024, 768)).toEqual([]);
     await page.evaluate(() => { document.querySelector<HTMLElement>('#mv-ui')!.style.setProperty('--mv-cu', `${1024 / 1.5}px`); });
     const problems = outside(await rects(page), 1024, 768);
@@ -146,7 +146,7 @@ test.describe('A9: stills', () => {
   test('each camera in three biomes, and HIDE HUD in the cockpit', async ({ page }, info) => {
     test.setTimeout(240_000);
     await openApp(page, '&tier=3&period=0');
-    await page.mouse.click(960, 540);
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
     await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
     for (const biome of [0, 3, 5]) {
       await page.evaluate((b) => {

@@ -1,7 +1,7 @@
 // A17: every route to the fatal page, and the load failure, each opaque over the poster with Reload focused.
 import type { Page } from 'playwright/test';
 import { expect, saveShot, test } from '../support/pw';
-import { audioRecorderScript, collectConsole, nodeWait, openApp } from './lib/app';
+import { LAUNCH_AT, audioRecorderScript, collectConsole, nodeWait, openApp } from './lib/app';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
 test.use({ allowConsoleErrors: true });
@@ -24,7 +24,7 @@ async function fatalState(page: Page): Promise<{ reason: string | null; heading:
 test('runtime: a layer that throws gives THE ROAD BROKE, stops the loop, removes the canvas, disposes audio (A17)', async ({ page }, info) => {
   await page.addInitScript(audioRecorderScript);
   const log = await openApp(page);
-  await page.mouse.click(960, 540);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await nodeWait(500);
   await page.evaluate(() => {
     const layer = window.__mvE2e!.host.layers[0]!;
@@ -144,7 +144,7 @@ for (const [name, fault] of Object.entries(BOOT_FAULTS)) {
     });
     const n0 = log.lines.length;
     await page.mouse.click(at.x, at.y);
-    await page.keyboard.press('KeyA');
+    await page.keyboard.press('Enter');
     await nodeWait(1500);
     const audioAfter = log.lines.slice(n0).filter((l) => l.includes('AUDIOREC new'));
     // What a player sees of the title: every rendered element's centre is hit-tested, and none may be topmost.

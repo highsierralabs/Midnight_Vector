@@ -6,7 +6,7 @@ import { join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from '../support/pw';
 import { NESTED_PREFIX, serveDist } from '../forever/support/distServer';
-import { audioRecorderScript, collectConsole, nodeWait } from './lib/app';
+import { LAUNCH_AT, audioRecorderScript, collectConsole, nodeWait } from './lib/app';
 
 const DIST = resolve('dist');
 const MARKER = 'MV-HARNESS-CHUNK';
@@ -102,7 +102,7 @@ test.describe('dist', () => {
       const log = collectConsole(page);
       await page.goto(server.url);
       await expect(page.locator('html')).toHaveAttribute('data-mv-boot', 'running', { timeout: 30_000 });
-      await page.mouse.click(960, 700);
+      await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
       await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
       const km0 = Number.parseFloat((await page.locator('[data-mv="km"]').textContent()) ?? '0');
       await nodeWait(4000);

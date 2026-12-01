@@ -29,6 +29,8 @@ describe('isLaunchKey', () => {
     'F1', 'F2', 'F5', 'F10', 'F11', 'F12',
     'AudioVolumeUp', 'AudioVolumeMute', 'BrowserBack', 'BrowserRefresh', 'MediaPlayPause', 'MediaTrackNext',
     'KeyM', 'KeyP', 'KeyC',
+    // Amendment SS: only Enter and Space launch, so no letter, digit, arrow or editing key does.
+    'KeyA', 'KeyW', 'KeyZ', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Digit1', 'Backspace', 'Slash', 'Numpad5',
   ];
   for (const code of never) {
     it(`${code} does not launch`, () => {
@@ -36,7 +38,7 @@ describe('isLaunchKey', () => {
     });
   }
 
-  const launches = ['KeyA', 'KeyW', 'KeyZ', 'Space', 'Enter', 'ArrowUp', 'ArrowLeft', 'Digit1', 'Backspace', 'Slash', 'Numpad5'];
+  const launches = ['Space', 'Enter', 'NumpadEnter'];
   for (const code of launches) {
     it(`${code} launches`, () => {
       expect(isLaunchKey(code, false, false, false)).toBe(true);
@@ -44,8 +46,8 @@ describe('isLaunchKey', () => {
   }
 
   it('no combination with Ctrl, Alt or Meta launches', () => {
-    expect(isLaunchKey('KeyR', true, false, false)).toBe(false);
-    expect(isLaunchKey('KeyA', false, true, false)).toBe(false);
-    expect(isLaunchKey('KeyA', false, false, true)).toBe(false);
+    expect(isLaunchKey('Enter', true, false, false)).toBe(false);
+    expect(isLaunchKey('Space', false, true, false)).toBe(false);
+    expect(isLaunchKey('Enter', false, false, true)).toBe(false);
   });
 });

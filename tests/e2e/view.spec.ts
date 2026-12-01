@@ -7,7 +7,7 @@ import type { Browser, Page } from 'playwright/test';
 import { DEFAULT_SEED, ZONE_CHUNKS } from '../../src/contracts/index';
 import { findZoneChunk } from '../../src/world/zones';
 import { expect, test } from '../support/pw';
-import { loseContext, nodeWait, openApp, restoreContext } from './lib/app';
+import { LAUNCH_AT, clickLaunch, loseContext, nodeWait, openApp, restoreContext } from './lib/app';
 import { measureDisc, readPng, saveContactSheet, slitScan, startScreencast, writeFlipbook, writeImage, type SheetTile } from './lib/view';
 
 const VIEW = process.env['MV_VIEW'] === '1';
@@ -275,7 +275,7 @@ test.describe('M7', () => {
     const mark = (e: string): void => { events.push(`${((Date.now() - t0) / 1000).toFixed(1)} s ${e}`); };
     mark('DEMO, untouched');
     await at(10);
-    await page.mouse.click(960, 700);
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
     mark('click: launch');
     for (let k = 0; k < 13; k++) {
       const key = k % 2 === 0 ? 'KeyA' : 'KeyD';
@@ -342,7 +342,7 @@ test.describe('M7', () => {
     await nodeWait(800);
     writeImage(join(dir, 'strip_cruise.jpg'), await filmstrip(page, { skip: 0, frames: 24, every: 2, label: 'cruise' }));
 
-    await page.mouse.click(960, 700);
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
     await nodeWait(1800);
     await page.keyboard.down('Space');
     await nodeWait(600);
@@ -423,7 +423,7 @@ test.describe('M7', () => {
     await openApp(page, '&period=0');
     await nodeWait(2000);
     await add(page, 'title');
-    await page.mouse.click(960, 700);
+    await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
     await nodeWait(2000);
     await add(page, 'PLAY');
     await page.keyboard.down('Space');
@@ -466,7 +466,7 @@ test.describe('M7', () => {
       await openApp(page);
       await nodeWait(1500);
       const tiles: SheetTile[] = [{ image: await page.screenshot(), label: `${w}x${h} title` }];
-      await page.mouse.click(w / 2, h * 0.7);
+      await clickLaunch(page);
       await nodeWait(1500);
       tiles.push({ image: await page.screenshot(), label: `${w}x${h} PLAY` });
       if (h > w || w < 900) {

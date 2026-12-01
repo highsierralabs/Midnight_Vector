@@ -4,9 +4,19 @@ import type { FatalReason, Tier } from '../contracts/index';
 
 export const TAGLINE = 'THE ROAD NEVER STOPS';
 
-/** Amendment LH: the two start buttons. Any key, or a tap off them, still launches with the remembered HUD choice. */
-export const LAUNCH_HUD = 'LAUNCH';
-export const LAUNCH_NO_HUD = 'LAUNCH - NO HUD';
+/** Amendment SS: the one start button. Only it launches: a press of it, or Enter or Space off the option rows. */
+export const LAUNCH = 'LAUNCH';
+/**
+ * Amendment SS: the start screen's option rows, each a label over the buttons of one remembered setting. POV's buttons
+ * are CAMERA_NAMES, and SCREEN's second is LABEL_CRT.
+ */
+export const SETUP_POV = 'POV';
+export const SETUP_HUD = 'HUD';
+export const SETUP_SCREEN = 'SCREEN';
+export const SETUP_FULLSCREEN = 'FULL SCREEN';
+export const CHOICE_ON = 'ON';
+export const CHOICE_OFF = 'OFF';
+export const CHOICE_CLEAN = 'CLEAN';
 /** Shown in place of LAUNCH until the game is running (DI-95). */
 export const PROMPT_LOADING = 'LOADING';
 

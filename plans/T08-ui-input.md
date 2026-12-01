@@ -6,7 +6,7 @@ owner: T08 executor
 depends_on: [T00]
 owns: [src/ui/**, src/input/**, dev/ui.html, tests/unit/input/**, tests/unit/ui/**, tests/visual/ui.spec.ts, plans/T08-ui-input.md]
 reads: [architecture.md, Agents.md, src/contracts/**, src/core/**, src/testing/**, tests/support/**, plans/T00-foundation.md]
-updated: 2026-11-18T04:06Z
+updated: 2026-12-01T04:56Z
 ---
 
 ## 1. Purpose
@@ -46,6 +46,17 @@ The operator sent a phone screenshot of the title: "The letters appear to be for
 
 13. **The MIDNIGHT VECTOR wordmark shows no lines inside its letters** in any font the stack falls back to, while keeping the thin white rim, the chrome gradient and the glow.
 14. **The wordmark keeps its chrome under a browser's dark theme for sites.** A second operator report, with a phone screenshot beside an agent's: "on your screenshot the title has a chrome look to it. On my phone it is black instead of the chrome look."
+
+### Amendment SS, 2026-12-01: setup options on the start screen (operator request, approved in session)
+
+The operator asked (2026-11-30 local, verbatim): "I want to work on the Midnight_Vector menus. I think we need to move some of the setup options to the main start screen. The start screen should include the a pov selection and a full screen option. The Synthwave_City starting menu is a good place to borrow the style from." Four questions were put and answered in session, and the answers are the approval, as with LH: the start screen also gets **HUD: On / Off** and **Screen: Clean / CRT**; every option **stays in the CRUISE card too**; **only LAUNCH launches**; approve and build. What a player sees after SS:
+
+15. **One LAUNCH button and four option rows on the title**, in the manner of Synthwave City's start menu (`../Synthwave_City/index.html`: a big start button over labelled rows of pressed-or-not buttons): **POV** CHASE / COCKPIT / NOSE, **HUD** ON / OFF, **SCREEN** CLEAN / CRT, **FULL SCREEN** OFF / ON. Each row shows the remembered setting, and a press changes it at once and stores it, exactly as the CRUISE card's control for the same setting does. The two places are views of one setting: changing either shows in the other. The title's own type, colours and wordmark stay; the rows borrow the City's structure, not its palette.
+16. **LAUNCH - NO HUD is gone**; the HUD row replaces it. This reverses LH item 11 at the operator's word.
+17. **Only LAUNCH starts a run**: a click or tap on it, or Enter or Space while the focus is not on an option. A key that is not Enter or Space, and a tap or click anywhere else on the title, no longer launch. This reverses LH item 12 at the operator's word. Arrow keys move the focus between LAUNCH and the options; Tab does too.
+18. **FULL SCREEN on the title** asks the browser from the press, as the CRUISE box does, and both always show the real state. Where the browser has no element fullscreen the row is not there. Fullscreen entered on the title carries into the run.
+19. **The C key works on the title**, now that the title has a control that shows the camera. The road behind the title still draws the chase camera (T13: DEMO draws CHASE); the choice takes effect at LAUNCH.
+20. The title still fits without scrolling at every size the spec's geometry rows check, with each option a 44 px touch target on a coarse pointer, and still fades to LAUNCH alone as a screensaver after 30 s idle; while faded the options take no press.
 
 ## 2. Context and orientation
 
@@ -696,6 +707,25 @@ Browser rows in `tests/visual/ui.spec.ts` on `gpu`, port 5108. Fail-before is th
 
 **Human check HC15.** On the operator's phone (Android, Roboto): the wordmark shows no lines inside M, D, H, T, V, E, R, and its rim still reads as a crisp white edge, and with Chrome's dark theme for sites on, the letters show the light chrome, not black. Not verified by an agent.
 
+### Amendment SS, validation and acceptance
+
+Browser rows in `tests/visual/ui.spec.ts` on `gpu`, port 5108, under `setup:`. Fail-before is the new rows run against `HEAD`'s `src/ui` (`git stash push -- src/ui`, then `git stash pop`). No threshold moves. Expected-output edits to existing rows are E7 (section 11): rows that launched by a key other than Enter or Space, by a click or tap away from LAUNCH, or through LAUNCH - NO HUD.
+
+| # | Command or action | Expected |
+|---|---|---|
+| SS-A1 | Title at 1920x1080, 1280x720, 844x390 touch and 667x375 touch | One button named exactly LAUNCH; no LAUNCH - NO HUD; four groups named POV, HUD, SCREEN, FULL SCREEN with 3, 2, 2 and 2 buttons; every button inside the viewport, none overlapping another; on touch each at least 44 x 44 px; the title does not scroll. Fail-before: no group |
+| SS-A2 | Click COCKPIT, then NOSE, then press C | `setCamMode` recorded 1, 2, 0; the pressed button follows; stored `cam` follows; the CRUISE camera button names the same camera after a launch. Fail-before: no button, and C does nothing on the title |
+| SS-A3 | Click HUD OFF, launch; in CRUISE untick HIDE HUD | Root `data-hide-hud` 1 and stored `hideHud` true before the launch; readouts hidden in PLAY; the box is ticked, and unticking it shows them and stores false |
+| SS-A4 | Click SCREEN CLEAN, then CRT | `setCrt` recorded false then true; stored `crt` follows; the CRUISE CRT box agrees after a launch |
+| SS-A5 | Click FULL SCREEN ON, then OFF (real gestures, `gpu`) | The page enters and leaves fullscreen; the pressed button and the CRUISE box both show the real state each time; with element fullscreen disabled the row is not displayed |
+| SS-A6 | Key `a`; a click on empty title; a click on an option; a touch tap on empty title; a touch drag across the title | No `launch` recorded by any of them |
+| SS-A7 | Click LAUNCH; Enter with focus on LAUNCH; Space with focus on body; a touch tap on LAUNCH | Each records `launch`. Enter with the focus on an option presses that option and records no `launch` |
+| SS-A8 | ArrowDown, ArrowRight, ArrowUp from LAUNCH; Tab through | Focus moves LAUNCH to the first row, along it, and back; Tab reaches every option once, in order |
+| SS-A9 | Title idle 30 s of ticks (`data-attract` 1), then a tap where an option is | The option rows are at opacity 0 and take no press: no setting changes and no launch |
+| SS-A10 | `npm run check:task -- T08`, then the whole `ui.spec.ts` on `gpu` | Exit 0; every row passes, with only the E7 edits |
+
+**Human check HC-SS1.** On the operator's phone and tablet, in landscape, and on a desktop: the start screen reads as one LAUNCH button with settings under it, the rows are easy to hit and never start the run by accident, fullscreen from the title works, and the look sits well beside Synthwave City's menu. Not verified by an agent.
+
 ## 8. Idempotence and recovery
 
 - All test and check commands are safe to re-run. Browser tests use fresh contexts, so `localStorage` starts empty and nothing persists between runs.
@@ -1218,6 +1248,19 @@ Reopened by the T00 owner for the operator's request (section 14). Planning only
 - [x] 2026-11-18 **Amendment CR (the CRT screen, for T14, DI-123), reopened by the operator's approval of `plans/T14-crt.md` and closed in the same pass, status `done`.** `Settings.crt`, default true, and true for an absent or non-boolean value, so a store from before T14 loads with it on. Copy `LABEL_CRT`. The CRT box (`data-mv="crt"`) between MUTE and the camera button on the radios' columns; the camera button now always shows its short label in the three-column grid and spans the row in the two-column one. Mount sends `setCrt`; a change sends it and persists. REDUCED MOTION stays last for the trap. The ui dev page records `setCrt`. Unit: storage rows. `ui.spec.ts` on `gpu`: the first run gave 342 passed and 6 failed, all rows that list the card's Tab stops or the stored object exactly; each now names `crt` in its place, the keyboard row presses the box with Space, and the reload row clears it and reads it back. Every geometry row passed in that first run, so the card grows by no row on the short landscape phones; at 320 x 568 the camera button takes a line of its own and the card does not scroll (looked at).
 - [x] 2026-11-18T04:06Z **HC10 skipped by the operator**, verbatim: "I don't have access to an iPhone." Safari on an iPhone is not verified: the missing FULLSCREEN row and the shared HIDE HUD and REDUCED MOTION row there rest on the unit and browser rows alone. iPad Safari (HC9's second half) stays open. Recorded for T11's close (DI-125). No code changed.
 
+### Amendment SS, setup options on the start screen (operator request)
+
+- [x] 2026-12-01T04:00Z Approved by the operator in session, by answering four questions: HUD and SCREEN rows as well as POV and FULL SCREEN; every option stays in the CRUISE card; only LAUNCH launches; approve and build. Status `in-progress`. Purpose items 15 to 20 and rows SS-A1 to SS-A10 written before any code.
+- [x] 2026-12-01T04:10Z SS code. `copy.ts` (LAUNCH, the four row labels, ON, OFF, CLEAN; LAUNCH_HUD and LAUNCH_NO_HUD removed). `dom.ts` (one LAUNCH; `.mv-setup` with four rows, each a `role="group"` named by its label, the buttons `aria-pressed`; `launchNoHud` gone from `UiDom`, nine new references). New pure `setup.ts`, `arrowTarget`. `title.ts` rewritten: LAUNCH alone launches, on pointerup and click; `show`, `showFullscreen`, `holdsKey`, `arrow`; the fade hands the focus back to LAUNCH. `menu.ts`: `chooseCam`, `chooseCrt`, and a `settingsChanged` callback after every camera, HUD and CRT change, from either place. `gesture.ts`: `isLaunchKey` is Enter, NumpadEnter and Space. `index.ts`: `tryLaunch()` takes no choice; `wireFullscreen` returns the one `ask` the box and the title's two buttons share and reports the real state to both; C steps the camera in DEMO too; arrows in DEMO go to `title.arrow`. `ui.css`: LAUNCH filled in the title's sun and hot colours over an accent edge, after the City's ENTER; the rows, two side by side and one column at 560 px wide or less; 44 px options on a coarse pointer and 24 px at least on a fine one; the scrim under the taller block; under 480 px high the tagline is not shown and BEST has a plate (SS-S2).
+- [x] 2026-12-01T04:15Z Unit: `tests/unit/ui/setup.test.ts` new, 6 rows; `gesture.test.ts` edited for the launch keys (E7). `npm run check:task -- T08`: tsc 39 owned files 0 problems, eslint 0 errors 0 warnings, vitest 13 files exit 0, glsl 40 files 0 hits, PASS.
+- [x] 2026-12-01T04:20Z **Mutants of `arrowTarget`, each restored by bytes (`cmp` identical):** Down from LAUNCH not special-cased, 1 row fails; left and right ignoring the row, 3; down taking the farthest row, 3; the direction's sign dropped, 4. A fifth, hidden buttons as targets, passed all 6 rows, so the hidden-row test gained two lines (a row that is not displayed reads as a 0 by 0 box at the page's corner, above everything), and the mutant then fails 1.
+- [x] 2026-12-01T04:25Z Browser rows in `tests/visual/ui.spec.ts`: the first whole run with the new title gave **310 passed, 38 failed**, every one a row that launched by a letter key, by a press off LAUNCH or through LAUNCH - NO HUD, or that named the removed button (E7, section 11), plus the geometry rows, which read the nine new buttons as 23 px targets at the smallest type and were right (SS-S1). After E7 and 34 new rows under `setup:`, `setup: touch`, `gesture:` and `contrast:`: **371 passed (3.7 m)**, port 5108.
+- [x] 2026-12-01T04:35Z **Fail-before**, the 26 rows `-g "setup:|SS-A6"` against `HEAD`'s `src/ui` (`git stash push -- src/ui`, then `git stash pop`, `git status` as before): **25 failed, 1 passed.** The one that passes both ways is the control that a launch with nothing chosen writes no setting, which pins behaviour SS must not change.
+- [x] 2026-12-01T04:38Z **Viewed.** `dev/ui.html` at 1920x1080, 1366x768, 844x390, 667x375, 740x360, 320x568, 1180x820 and 820x1180: LAUNCH in a yellow-to-pink fill with dark type and a cyan offset edge under the tagline and BEST; under it POV | HUD and SCREEN | FULL SCREEN, each a dark strip with a cyan label and the chosen value filled cyan with dark type; the key legend below. On the phones the wordmark is one line, the rows are 51 px tall and nothing scrolls; at 320 wide the rows are one column. On palette 5 the chosen values follow the pink accent. The real app (`/`, port 5108) at 1920x1080 and 844x390: the same over the live road, with a shard burst behind it; COCKPIT pressed, then LAUNCH, gave PLAY in the cockpit with stored `cam` `cockpit`, and no console error.
+- [x] 2026-12-01T04:40Z Whole repo, one chain on the final tree, nothing under `src/` edited while it ran: `npm run check` exit 0 (126 files, 2106 passed, 2 skipped; glsl 199 files, 0 hits). `tests/e2e` and `tests/views` on `gpu`, port 5110: **84 passed, 9 skipped (7.4 m)**, after the launch sites of T10's and T13's rows moved to LAUNCH (their plans). `tests/visual/props.spec.ts` on `gpu`: 45 passed, 4 skipped. `npm run build` exit 0; `tests/perf/bundle.spec.ts`: **251.1 KB of 260**. Not run: `tests/forever`, `tests/art`, `tests/perf` other than the bundle, `test:software`.
+- [x] 2026-12-01T04:45Z **Amendment SS closed, status `done`.** Not committed.
+
+
 ## 10. Surprises and discoveries
 
 All from 2026-11-05 scratchpad rehearsals on Chromium 1234. None has run against project code.
@@ -1376,6 +1419,15 @@ That rehearsal page had `touch-action: none` on `body`, so the drag rows hold on
 
 - `-webkit-text-stroke` is drawn along each contour of a glyph, not its filled outline, so a font that overlaps contours shows the joins. Arial Black, on the Windows machine where every earlier screenshot was taken, has none, which is why no viewed screenshot showed it. Bahnschrift, a variable font, reproduces it on Windows.
 - Chrome's dark theme for sites darkens a page's light colours unless the page declares a dark `color-scheme` and the user prefers dark. The UI declared none, so the wordmark's light gradient stops were darkened to teal and black. The first phone screenshot already showed it, before WM's rim change. Headless test browsers never enable it, so no row could see it.
+
+### Amendment SS
+
+- **SS-S1. The geometry rows found the new buttons on their own.** `targets` reads every button shown, so `geometry: narrow-small title` failed with `target pov-chase 65.8x23.0 under 24` before any SS row existed: 2.2em at the smallest type is 23 px. The option's height is now `max(2.2em, 24px)`.
+- **SS-S2. On a phone on its side the taller block put the tagline on the sun.** A new contrast row at 844x390 read `.mv-tagline` at 1.68 to 3.49 to 1 over the dev page's six palettes, against 4.5 needed; at 1280x720 it reads 18.3. The block now starts at 162 px of 390, where it started near 280. Under 480 px high the tagline is not shown, since the CRUISE card carries it too, and BEST has a plate; the same six rows then read 8.1 to 8.3 at their lowest.
+- **SS-S3. The arrows had to follow the drawing.** The first `arrowStep` walked rows in document order, so with POV beside HUD the Down key went from POV to HUD, which is drawn to its right. `arrowTarget` reads the buttons' boxes: left and right stay in the drawn row, up and down take the nearest drawn row.
+- **SS-S4. Contrast was measured against the light end only.** `measureContrast` took the background's 95th percentile, the worst case under light text. LAUNCH and a chosen option carry dark type on a light fill, where the worst case is the dark end; the helper now takes the 5th percentile when the text is darker than the median of what it sits on. A control row with light type on LAUNCH fails under the new rule.
+- **SS-S5. T13's A5 asserted the behaviour item 19 changes.** `tests/views/switch.spec.ts` held that C on the title changes nothing; it now holds that C steps the choice, the POV row shows it, and the road is still drawn with the chase camera.
+
 
 ## 11. Decision log
 
@@ -1580,6 +1632,20 @@ That rehearsal page had `touch-action: none` on `body`, so the drag rows hold on
 | **LS-3: the gate sets its own font size from the width** | A phone's `--mv-u` sits at its 11 px floor, and the gate has the whole screen: `clamp(14px, 4.2vw, 24px)`. The first draft, at `--mv-u`, drew the phone 46 px wide [O: looked at] | 2026-11-13 | T13 executor, for the operator |
 | **LS-4: every row that used an upright phone to mean a phone holds it sideways; the two upright geometry shapes become narrow desktop windows; FH-17's "no orientation lock" stands** | T13's R-19 and R-21. `PHONE` in `ui.spec.ts` is 844 x 390 with touch. `narrow-small` and `narrow-portrait` keep the sizes and the phone layout's checks with a fine pointer | 2026-11-13 | T13 executor, for the operator |
 | **CR-1: CRT shares MUTE's row; the camera button keeps one column and its short label** | T13's lesson that a row more scrolls the card on short landscape phones [P2]. In the two-column grid, used only at 480 px or narrower, the button takes the row's width, and those windows are tall | 2026-11-18 | T14 executor, for the operator |
+
+### Amendment SS
+
+| Id | Decision | Why | Date, author |
+|---|---|---|---|
+| SS-1 | New work goes in this plan as an amendment, with notes in T10's, T12's and T13's for the rows and the README line it moves, and no new T number | The code is all in `src/ui/**`; LH, a change of the same kind, was an amendment here | 2026-12-01, T08 executor |
+| SS-2 | The rows borrow the City's structure (one filled start button, labelled strips, pressed-or-not buttons), in this game's type and colours | The operator named the City's menu as the place to borrow from; the title's wordmark and zone palette are its own, and the chosen value follows `--mv-accent` as the HUD does | 2026-12-01, T08 executor |
+| SS-3 | Enter or Space on LAUNCH launches twice, in the key's own keydown and in the button's click | The page-wide key must launch at keydown, where Space is held for boost a moment later, and a pointer's pointerup and click already ask twice. `UiCommands.launch` is asked twice by one mouse click today | 2026-12-01, T08 executor |
+| SS-4 | A press on an option leaves the focus there, so Enter or Space then presses that option again and launches nothing | It is the option's own key; a mouse or touch player presses LAUNCH, and a keyboard player walks back with the arrows | 2026-12-01, T08 executor |
+| SS-5 | Down from LAUNCH goes to the first option, not to the option under LAUNCH's centre | Reading starts at POV; the button under the centre is NOSE or HUD ON by a few pixels | 2026-12-01, T08 executor |
+| SS-6 | The 36-tick guard against a launching tap also pressing II stays, though LAUNCH and II no longer overlap | It costs one comparison per press of II, and a later layout could put them together again. Its row now holds what a player sees, one launch and no pause | 2026-12-01, T08 executor |
+| SS-7 | No iPhone hint for full screen, where the City shows "Add to Home Screen" | Outside the request; the row is hidden there, as the CRUISE row is (FH-5) | 2026-12-01, T08 executor |
+| E7 | Expected-output edits to existing rows, no threshold moved. `ui.spec.ts`: `gesture:` rows press `LAUNCH_AT` or `PHONE_LAUNCH_AT` (new constants, guarded by two `setup:` rows) and Enter or Space where they pressed anywhere or key `a`; the drag row starts on LAUNCH; the tap-and-II row taps LAUNCH; `FIRST_SHOW.click` is `LAUNCH_AT`; `warmProblems` tabs from the last option shown; `contrast: title` measures LAUNCH's label and the rows (SS-S4); `app: fullscreen` and `rotate: behaviour` tap LAUNCH; amendment LH's rows A42 to A46 are replaced by the `setup:` rows. `tests/unit/ui/gesture.test.ts`: letters, digits and arrows move to the keys that do not launch | Each row leaned on a launch SS removes | 2026-12-01, T08 executor |
+
 
 ## 12. Contract change requests
 
@@ -1845,6 +1911,20 @@ Lessons:
 
 **Lessons.** Visual checks on one machine see one font. A style that depends on glyph construction needs a check in a fallback font as well.
 
+### Amendment SS
+
+**Result against Purpose items 15 to 20.** The title has one LAUNCH and four option rows; each row is the CRUISE card's setting and each place shows the other's change; LAUNCH - NO HUD is gone; only LAUNCH, Enter and Space launch; FULL SCREEN works from the title and carries into the run; C works on the title; the title fits without scrolling at every size checked, and fades to LAUNCH alone when idle. SS-A1 to SS-A10 ran and passed, with fail-before and controls as section 9 records.
+
+**Gaps and not verified.**
+- **HC-SS1 is open:** nobody has seen or touched it on a real phone, tablet or desktop monitor. Every image an agent viewed is headless Chromium on one RTX.
+- Full screen from the title on a real browser with its own chrome, and on iPad Safari's prefixed API, was not tried; the dev-page rows ran Chromium's standard API only (FH's prefixed rows cover the box, not the title's buttons).
+- `tests/forever`, `tests/art` and the timing suites were not run. The art suites press LAUNCH by its box already; none of them was edited.
+- The bundle is 251.1 KB of 260, with T05's amendment SH in the same build; the share of each was not measured.
+- A screen reader was not listened to. The roles and names are checked by Playwright's role queries only.
+
+**Lesson.** A layout change needs a contrast row at the short shapes as well as the tall ones: SS-S2 was found by a row written for this amendment, and the existing title row at 1280x720 read 18 to 1 throughout.
+
+
 ## 14. Revision notes
 
 - 2026-11-05T06:22Z Initial draft. No approved revisions.
@@ -1896,3 +1976,6 @@ Lessons:
 - 2026-11-13T04:01Z **Amendment LS** closed, status `done`. Not committed.
 - 2026-11-18 **Amendment CR** (the CRT screen, for T14, DI-123): reopened and closed, status `done`. `owns` and `reads` unchanged. Not committed.
 - 2026-11-18T04:06Z HC10 recorded as skipped by the operator (no iPhone), for T11's close (DI-125). No other change. Not committed.
+- 2026-12-01T04:00Z **Amendment SS** (setup options on the start screen; operator request, approved in session by four answers): opened, status `in-progress`. Purpose items 15 to 20, rows SS-A1 to SS-A10, HC-SS1. `owns` and `reads` unchanged.
+- 2026-12-01T04:45Z **Amendment SS** closed, status `done`: Progress, SS-S1 to SS-S5, SS-1 to SS-7, E7, Outcomes. Changed, inside `owns`: `src/ui/{copy,dom,gesture,index,menu,title}.ts`, `src/ui/setup.ts` (new), `src/ui/ui.css`, `tests/unit/ui/{gesture,setup}.test.ts`, `tests/visual/ui.spec.ts`, this plan. Outside `owns`, through their plans: `tests/e2e/**` (T10), `tests/views/**` (T13), `README.md` (T12); `architecture.md` and the ledger as DI-127. Not committed.
+- 2026-12-01T04:56Z The operator's review recorded, verbatim: "The start menu and shattering crystals look ge. Go ahead with the commit." Taken as the look approved. The device was not stated, so HC-SS1 stays open for the phone and the tablet. Commit authorized; a push was not asked for.

@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import type { Page } from 'playwright/test';
 import { expect, test } from '../support/pw';
-import { floorClip, installR1Sampler, loseContext, nodeWait, openApp, panelState, readR1, restoreContext, setSegment } from './lib/app';
+import { LAUNCH_AT, floorClip, installR1Sampler, loseContext, nodeWait, openApp, panelState, readR1, restoreContext, setSegment } from './lib/app';
 import type { WarmPanel } from './lib/app';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
@@ -47,7 +47,7 @@ test('R1: travel and the camera rise through every segment (A18), and the detect
 
   // play: a real click launches; KeyD held keeps human true
   await setSegment(page, 'play');
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await page.keyboard.down('KeyD');
   await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
   await expectShown(page, 'hud', true);
@@ -203,7 +203,7 @@ test('R1: travel and the camera rise through every segment (A18), and the detect
 test('A18n popup: a popup animating in the floor band leaves the canvas clips identical with the loop stopped (A18n)', async ({ page }, info) => {
   test.setTimeout(90_000);
   await openApp(page, '&period=0');
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
   await page.keyboard.down('KeyD');
   await nodeWait(1500);
@@ -246,7 +246,7 @@ test('no harness: a real click launches, km rises, the floor moves, and no test 
   test.setTimeout(60_000);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-mv-boot', 'running', { timeout: 30_000 });
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
   const km0 = (await page.locator('[data-mv="km"]').textContent()) ?? '';
   await nodeWait(4000);

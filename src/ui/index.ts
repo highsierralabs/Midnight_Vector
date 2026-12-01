@@ -18,7 +18,7 @@ import { createRunMeter } from './run';
 import { createAttrSlot, createGate, type Gate, type Slot } from './slots';
 import { CAM_NAMES, createBestsTracker, loadSettings, type BestsTracker, type StoreLike } from './storage';
 import { ensureStyle } from './style';
-import { createTitle, launchChoice, type Title } from './title';
+import { createTitle, type Title } from './title';
 import { MODE_NAMES, Panel, buildViewTable, deriveView, hudHidden, hudInert, menuHidden } from './view';
 
 const NO_YES = ['0', '1'] as const;
@@ -67,27 +67,35 @@ interface Leave { pending: boolean; wasIn: boolean; isIn: boolean; own: boolean 
  * hidden. Otherwise the box asks for fullscreen or for an exit in its change handler, which carries the click's, tap's
  * or key's activation, and always shows the real state, read again on both change events, both error events and when
  * each request or exit settles: the browser decides, and Esc, its own control or the OS can end fullscreen at any time.
+ * Amendment SS: the title's FULL SCREEN row is the same control. Its two buttons ask through the returned function, in
+ * their click, and `shown` tells the title the real state whenever the box learns it.
  */
-function wireFullscreen(dom: UiDom, leave: Leave): void {
+function wireFullscreen(dom: UiDom, leave: Leave, shown: (on: boolean) => void): (on: boolean) => void {
   const doc = document;
   const target = doc.documentElement;
   const api = detectFullscreen(doc, target);
   if (api === FsApi.NONE) {
     dom.fullscreenRow.hidden = true;
-    return;
+    dom.setupFsRow.hidden = true;
+    return () => { /* no element fullscreen: the row is hidden, and nothing can ask */ };
   }
   const mark = createOwnExit();
   let wasIn = isFullscreen(doc);
-  const show = (): void => { dom.fullscreen.checked = isFullscreen(doc); };
+  const show = (): void => {
+    const on = isFullscreen(doc);
+    dom.fullscreen.checked = on;
+    shown(on);
+  };
   show();
   // FH-35: a standard request or exit settles with the element already updated [O: P5], so the box is read again then,
   // which also reverts a refusal. The prefixed calls return nothing and the element changes later, so a read on settle
   // would flip the box back until the event; that form is followed by its own change and error events alone.
   const readOnSettle = api === FsApi.STANDARD;
-  dom.fullscreen.addEventListener('change', () => {
-    const asked = dom.fullscreen.checked ? requestFullscreen(api, target) : exitFullscreen(api, doc, mark);
+  const ask = (on: boolean): void => {
+    const asked = on ? requestFullscreen(api, target) : exitFullscreen(api, doc, mark);
     if (readOnSettle) void asked.then(show);
-  });
+  };
+  dom.fullscreen.addEventListener('change', () => { ask(dom.fullscreen.checked); });
   const changed = (): void => {
     const isIn = isFullscreen(doc);
     const own = takeOwnExit(mark, isIn);
@@ -105,6 +113,7 @@ function wireFullscreen(dom: UiDom, leave: Leave): void {
   doc.addEventListener('webkitfullscreenchange', changed);
   doc.addEventListener('fullscreenerror', show);
   doc.addEventListener('webkitfullscreenerror', show);
+  return ask;
 }
 
 /** A property read, not a capture: reading window.localStorage is itself what throws when storage is blocked. */
@@ -179,22 +188,23 @@ export const createUi: CreateUi = () => {
     reach.write(Panel.TITLE);
     const bests = createBestsTracker(pageStore);
 
+    // Amendment SS: the title's rows follow a setting changed from the CRUISE card or by the C key. Set once the title exists.
+    let showSetup = (): void => { /* before the title is built */ };
     const menu = createMenu(
       dom, cmd, settings, pageStore,
       (on) => { root.setAttribute('data-muted', on ? '1' : '0'); },
       (on) => { root.setAttribute('data-hide-hud', on ? '1' : '0'); },
       reduced,
+      () => { showSetup(); },
     );
 
-    /** hideHud: a start button's choice, or null for the remembered setting (amendment LH, LH-3). */
-    function tryLaunch(hideHud: boolean | null): void {
+    /** Amendment SS: LAUNCH alone starts a run, with the settings as the rows show them. */
+    function tryLaunch(): void {
       // DI-95: a press while the app still loads would start the run and its audio under a title that stays drawn. The
       // attribute is read in the handler, which reads no layout; ui.css shows LOADING from the same attribute.
       if (lastMode !== SimMode.DEMO || fatal || !bootReady(document.documentElement.getAttribute('data-mv-boot'))) return;
       // Amendment LS: nothing starts under the rotate gate. The gate takes every touch, and this stops a key as well.
       if (gateHolds(gated, lastMode)) return;
-      // Before the launch, so the run's first PLAY frame already has the chosen HUD.
-      if (hideHud !== null) menu.chooseHud(hideHud);
       cmd.launch();
     }
     function tryToggle(): void {
@@ -203,8 +213,18 @@ export const createUi: CreateUi = () => {
       if (!fatal && (lastMode === SimMode.PLAY || lastMode === SimMode.CRUISE)) cmd.togglePause();
     }
 
-    const title = createTitle(dom, bests.current, tryLaunch);
-    wireFullscreen(dom, leave);
+    // Amendment SS: the title's FULL SCREEN buttons ask through the box's own path, bound just below.
+    let askFullscreen: (on: boolean) => void = () => { /* before wireFullscreen */ };
+    const title = createTitle(dom, bests.current, {
+      launch: tryLaunch,
+      cam(m) { menu.chooseCam(m); },
+      hud(hide) { menu.chooseHud(hide); },
+      crt(on) { menu.chooseCrt(on); },
+      fullscreen(on) { askFullscreen(on); },
+    });
+    showSetup = () => { title.show(settings); };
+    showSetup();
+    askFullscreen = wireFullscreen(dom, leave, (on) => { title.showFullscreen(on); });
 
     dom.resume.addEventListener('click', tryToggle);
     dom.menuButton.addEventListener('click', () => {
@@ -237,14 +257,17 @@ export const createUi: CreateUi = () => {
       if (code === 'KeyM') {
         if (!e.repeat) menu.toggleMute();
       } else if (code === 'KeyC') {
-        // T13: the next camera. Not on the title, which always shows chase and has no control that would show the change.
-        if (!e.repeat && lastMode !== SimMode.DEMO) menu.cycleCam();
+        // T13: the next camera. Amendment SS: on the title too, where the POV row now shows the change.
+        if (!e.repeat) menu.cycleCam();
       } else if (code === 'Escape' || code === 'KeyP') {
         // FH-7: in fullscreen Esc is the browser's, which leaves fullscreen with it; from PLAY, FH-8 then opens CRUISE.
         if (!e.repeat && !(code === 'Escape' && escIsBrowsers(document))) tryToggle();
-      } else if (!e.repeat && isLaunchKey(code, false, false, false)) {
-        // LH-3: a key launches the focused start button's choice, and anywhere else the remembered one.
-        tryLaunch(launchChoice(dom, document.activeElement));
+      } else if (isLaunchKey(code, false, false, false)) {
+        // Amendment SS: Enter and Space launch, except on an option, where they are that option's own press.
+        if (!e.repeat && !title.holdsKey(document.activeElement)) tryLaunch();
+      } else if (lastMode === SimMode.DEMO && title.arrow(code)) {
+        // Amendment SS: the arrows walk LAUNCH and the options. Nothing scrolls, but a focused button must not act on one.
+        e.preventDefault();
       }
     });
     window.addEventListener('pointerdown', () => { title.noteActivity(); }, { passive: true });
@@ -277,8 +300,8 @@ export const createUi: CreateUi = () => {
     // there for Enter and a screen reader, and the ring returns as soon as a keyboard moves it.
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     keyboardFocus = !coarse;
-    // LH-4: the start button that matches the remembered choice, so a key alone repeats it.
-    const start = settings.hideHud ? dom.launchNoHud : dom.launch;
+    // Amendment SS: the one start button, so Enter or Space alone launches.
+    const start = dom.launch;
     start.focus(coarse ? { preventScroll: true, focusVisible: false } : { preventScroll: true });
 
     rotateQuery.addEventListener('change', (e) => {

@@ -5,13 +5,13 @@
 // shorter than a frame interval can therefore fail to retake control from the idle autopilot. Deterministic here: idle,
 // then one synthetic key tap, then either a frame with no step or a frame with steps.
 import { expect, test } from '../../support/pw';
-import { openApp } from '../lib/app';
+import { LAUNCH_AT, openApp } from '../lib/app';
 
 test('D-010: a key tap retakes control from the idle autopilot even when the next frame takes no sim step', async ({ page }, info) => {
   test.skip(info.project.name !== 'gpu', 'gpu only');
   test.setTimeout(120_000);
   await openApp(page);
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(page.locator('html')).toHaveAttribute('data-mv-mode', 'play');
   const r = await page.evaluate(() => {
     const h = window.__mvE2e!;

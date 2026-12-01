@@ -6,7 +6,7 @@ owner: T10 executor
 depends_on: [T01, T02, T03, T04, T05, T06, T07, T08, T09]
 owns: [index.html, src/main.ts, src/app/**, tests/e2e/**, tests/unit/app/**, plans/T10-integrate.md]
 reads: [architecture.md, Agents.md, plans/**, src/**, dev/**, tests/**, package.json, vite.config.ts, playwright.config.ts]
-updated: 2026-11-18T01:20Z
+updated: 2026-12-01T04:45Z
 ---
 
 ## 1. Purpose
@@ -855,6 +855,9 @@ Paste short output into Progress as each passes. Thresholds marked `[A]` are unm
 - [x] 2026-11-13T04:01Z **Amendment LS **closed, status `done`.** The five touch rows pass sideways: `tests/e2e` 64 passed, 9 skipped, as before the change. Final code, one chain, nothing under `src/` edited while it ran: `npm run check` exit 0 (124 files, 2053 passed, 2 skipped; glsl 195 files, 0 hits); `plans:check` and `contracts:check` exit 0; `tests/views` on `gpu` 17 passed and on `gpu-timing` 1 passed; `ui.spec.ts` 348 passed; `props.spec.ts` 42 passed, 3 skipped; `tests/e2e` 64 passed, 9 skipped; art `metrics` and `motion` 21 passed; `npm run build` exit 0 and `bundle.spec.ts` 246.1 KB of 260 (245.1 before). Not run: `tests/forever`, `tests/perf` other than the bundle, `test:software`, and `check:task` for each plan, which the whole-repo check stands in for.
 - [x] 2026-11-18 **Amendment CR (the CRT screen, for T14, DI-123), reopened by the operator's approval of `plans/T14-crt.md` and closed in the same pass, status `done`.** `params.ts` reads `?crt=0|1`; `?harness` alone gives false, so every harness spec and art gate measures the plain frame. `commands.ts` `setCrt` writes `view.crt` unless forced. `view.ts` carries `crt`; boot sets `view.crt = params.crt ?? true` before mount. Unit: params and commands rows. New `tests/e2e/crt.spec.ts` (normal visit, real clicks): on by default, off by the box, ten toggles link nothing (18 and 18), remembered over a reload, a pre-T14 store loads on, `?crt` holds over the box; 3 passed.
 
+- [x] 2026-12-01T04:45Z **For T08's amendment SS and T05's amendment SH (DI-127, DI-128), by the operator's approval of both in session; status `in-progress`, then `done`.** SS: only LAUNCH starts a run now, so every row here that launched by a click off LAUNCH, a tap or drag elsewhere, or key `a` presses LAUNCH or Enter. `tests/e2e/lib/app.ts` gains `LAUNCH_AT` (960, 870 at 1920x1080), `PHONE_LAUNCH_AT` (422, 226 at 844x390 with touch) and `clickLaunch(page)`, which reads the button's box and so is not for a row that proves the gesture activates; A20's rows press the fixed points and still read nothing before the gesture. Edited: `audio`, `context`, `crt`, `dist`, `fatal`, `lifecycle`, `modes`, `motion`, `touch`, `view` and `defects/{D-010,launch-hitch}`; no limit moved. SH: `params.ts` reads `?shatter=0|1` into `AppParams.shatter` (true, except false under `?harness` with no `?shatter`; a bad value warns once and is ignored), and `boot.ts` passes it to `createPropsLayer({ shatter })`; `tests/unit/app/params.test.ts`, three `toEqual` rows gain the field and seven rows are new. Run on the final tree: `npm run check` exit 0 (126 files, 2106 passed, 2 skipped); `tests/e2e` and `tests/views` on `gpu`, port 5110, **84 passed, 9 skipped (7.4 m)**. The real app without `?harness` now draws shard bursts, in DEMO too, so those rows ran with them. Not run: the `gpu-timing` rows of this folder.
+
+
 ## 10. Surprises and discoveries
 
 ### Defect register
@@ -1120,3 +1123,4 @@ Known not verifiable by T10 regardless:
 - 2026-11-13T03:45Z **Amendment LS** (landscape on phones, for T13, DI-122): reopened, status `in-progress`. `owns` and `reads` unchanged.
 - 2026-11-13T04:01Z **Amendment LS** closed, status `done`. Not committed.
 - 2026-11-18 **Amendment CR** (the CRT screen, for T14, DI-123): reopened and closed, status `done`. `owns` and `reads` unchanged. Not committed.
+- 2026-12-01T04:45Z For T08's amendment SS and T05's amendment SH (DI-127, DI-128): the launch sites of `tests/e2e/**` and the `?shatter` seam in `params.ts` and `boot.ts`; reopened and closed, status `done`. `owns` and `reads` unchanged. Not committed.

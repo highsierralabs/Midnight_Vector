@@ -5,7 +5,7 @@
 import type { Page } from 'playwright/test';
 import { SETTINGS_KEY } from '../../src/ui/storage';
 import { expect, test } from '../support/pw';
-import { HIDE_UI_STYLE, linkSpyScript, nodeWait, panelState } from './lib/app';
+import { HIDE_UI_STYLE, clickLaunch, linkSpyScript, nodeWait, panelState } from './lib/app';
 import { readPng } from './lib/view';
 
 test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
@@ -47,7 +47,7 @@ async function canvasSpread(page: Page): Promise<number> {
 async function openCruise(page: Page, query = ''): Promise<void> {
   await page.goto(`/?tier=3${query}`);
   await expect(MODE(page)).toHaveAttribute('data-mv-boot', 'running', { timeout: 30_000 });
-  await page.mouse.click(640, 500);
+  await clickLaunch(page);
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'play');
   await page.keyboard.press('Escape');
   await expect(MODE(page)).toHaveAttribute('data-mv-mode', 'cruise');

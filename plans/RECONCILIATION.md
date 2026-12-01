@@ -1790,6 +1790,14 @@ The sentence now names three costs:
 - **What changes in practice.** From the adoption commit on, a commit is refused for a non-ASCII message, a subject over 72 characters, a second line that is not blank, or AI attribution. A push is refused if it would not fast-forward, deletes a ref, moves a tag or carries a lightweight tag, or if the tracked files it carries hold a user-home path, the name of this machine or its account, a tailnet name or address, a hardware address, a private key or a credential. The hooks never stage, write or commit.
 - **Open.** The push, which is the operator's to ask for. It redeploys the game unchanged.
 
+**DI-127. The start screen (T08 amendment SS): setup options on the title, and only LAUNCH launches.**
+
+The operator's request of 2026-11-30, with four questions answered in session: the title gets POV, HUD, SCREEN and FULL SCREEN rows under one LAUNCH button, in the manner of Synthwave City's start menu; every option stays in the cruise card; LAUNCH - NO HUD goes, and so does launching by any key or by a press anywhere on the title, which reverses amendment LH's items 11 and 12 at the operator's word. No contract changes: the rows use `UiCommands.setCamMode`, `setCrt` and `launch` as they stand. `architecture.md` edits, made by T08's executor as the operator's delegate: §1's launch sentence, §7.2's DEMO line and a new start-screen paragraph, §7.3's keyboard row, §7.6's first line, and a §13 row. T10's and T13's browser rows that launched by a click off LAUNCH or by a letter key now press LAUNCH or Enter (`tests/e2e/lib/app.ts`: `LAUNCH_AT`, `PHONE_LAUNCH_AT`, `clickLaunch`), and T13's A5 row expects C to step the choice on the title. `README.md` (T12) says the same in two sentences. Evidence: `plans/T08-ui-input.md`, amendment SS.
+
+**DI-128. The shard burst (T05 amendment SH): a taken shard shatters.**
+
+The operator's request of 2026-11-30. One more props mesh and program, pooled and static, additive, visible only while a burst is live; no contract changes. The `?shatter=0|1` page query is read by T10's `params.ts` and passed to `createPropsLayer` by `boot.ts`; under `?harness` with no `?shatter` the burst is not built, so every harness spec, art gate and reference image measures the frame it was drawn for, as T14 did for the CRT. `architecture.md` edits, made as the operator's delegate: a §6.5 bullet and the roster sentence, §6.9's row 200, §9.2's draw-call row (worst case 65 of 68 while a burst is live), §9.3's instance-attribute row, and a §13 row. Evidence: `plans/T05-props.md`, amendment SH.
+
 ## Open after this pass
 
 Each has an owner and a named check. None is decided here, and none can be without running code or a person.

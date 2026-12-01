@@ -1,6 +1,6 @@
 // T13 A5 and A6, on the integrated build: changing camera by real input, and the sim's blindness to it.
 import type { Page } from 'playwright/test';
-import { linkSpyScript, nodeWait, openApp } from '../e2e/lib/app';
+import { LAUNCH_AT, linkSpyScript, nodeWait, openApp } from '../e2e/lib/app';
 import { expect, test } from '../support/pw';
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'gpu', 'gpu only'); });
@@ -39,15 +39,23 @@ test('A5: C steps cockpit, nose, chase with no rebuild and no program link, with
   const html = page.locator('html');
   const ui = page.locator('#mv-ui');
 
-  // On the title C neither launches nor changes anything.
+  // T08's amendment SS: on the title C steps the choice, which the POV row shows, and launches nothing. The road behind
+  // the title is still drawn with the chase camera, whatever is chosen.
   await expect(html).toHaveAttribute('data-mv-mode', 'demo');
   await page.keyboard.press('KeyC');
   await nodeWait(300);
   await expect(html).toHaveAttribute('data-mv-mode', 'demo');
-  expect((await readCam(page)).want).toBe(CHASE);
+  expect((await readCam(page)).want).toBe(COCKPIT);
+  expect((await readCam(page)).mode).toBe(CHASE);
   await expect(ui).toHaveAttribute('data-cam', 'chase');
+  await expect(page.locator('[data-mv="pov-cockpit"]')).toHaveAttribute('aria-pressed', 'true');
+  // Round to chase again, so the run starts from the camera the rest of this row walks from.
+  await page.keyboard.press('KeyC');
+  await page.keyboard.press('KeyC');
+  expect((await readCam(page)).want).toBe(CHASE);
+  await expect(html).toHaveAttribute('data-mv-mode', 'demo');
 
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(html).toHaveAttribute('data-mv-mode', 'play');
   // The first PLAY frames can still link nothing new, but read the baseline after them.
   await nodeWait(500);
@@ -71,7 +79,7 @@ test('A5: C steps cockpit, nose, chase with no rebuild and no program link, with
 test('A5: the camera button in the cruise menu steps the camera too, and the choice survives a reload', async ({ page }) => {
   await openApp(page, '&tier=3');
   const html = page.locator('html');
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(html).toHaveAttribute('data-mv-mode', 'play');
   await page.keyboard.press('KeyP');
   await expect(html).toHaveAttribute('data-mv-mode', 'cruise');
@@ -88,7 +96,7 @@ test('A5: the camera button in the cruise menu steps the camera too, and the cho
   await expect(html).toHaveAttribute('data-mv-mode', 'demo');
   const onTitle = await readCam(page);
   expect([onTitle.want, onTitle.mode, onTitle.ahead]).toEqual([COCKPIT, CHASE, 0]);
-  await page.mouse.click(960, 700);
+  await page.mouse.click(LAUNCH_AT.x, LAUNCH_AT.y);
   await expect(html).toHaveAttribute('data-mv-mode', 'play');
   await atRest(page, COCKPIT);
 });

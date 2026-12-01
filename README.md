@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/e20a989e-7f0a-4b51-bb5a-d8ccab93d632
 
 ## How to play
 
-Leave it alone and an autopilot flies under the title screen, so the page works as a screensaver. Press LAUNCH, or any key, to start a run and turn the sound on. LAUNCH - NO HUD starts the same run with the display hidden.
+Leave it alone and an autopilot flies under the title screen, so the page works as a screensaver. Press LAUNCH, or Enter or Space, to start a run and turn the sound on. The rows under it set the run up before you go: the camera, the HUD shown or hidden, the CRT screen, and full screen.
 
 - Collect shards and thread gates on the beat to raise the SYNC multiplier.
 - Graze hazards for bonus score, and spend overdrive on boost.
@@ -27,7 +27,7 @@ Leave it alone and an autopilot flies under the title screen, so the page works 
 
 Hold to boost, or press boost twice quickly to lock it on.
 
-There are three cameras: chase, behind the ship; cockpit, from the pilot's seat, with the readouts on the dashboard; and nose, with nothing of the ship in view. Press C, or the CAMERA button in the cruise menu, to step through them. Your choice is remembered, and the title screen always uses chase.
+There are three cameras: chase, behind the ship; cockpit, from the pilot's seat, with the readouts on the dashboard; and nose, with nothing of the ship in view. Pick one in the POV row on the start screen, or press C, or the CAMERA button in the cruise menu, to step through them. Your choice is remembered, and the title screen always uses chase.
 
 On a phone the game plays in landscape. Held upright, it asks you to turn the phone, and a run in progress waits in the cruise menu until you do. Tablets play either way up.
 
