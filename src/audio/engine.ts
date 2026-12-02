@@ -49,6 +49,22 @@ function clamp01(x: number): number {
   return x < 0 ? 0 : x > 1 ? 1 : x;
 }
 
+/**
+ * Amendment IS: asks for a playback audio session where the browser has one. Safari's default Web Audio session is
+ * ambient, which the iPhone's Ring/Silent switch mutes, so with the phone on silent the game made no sound
+ * [W: WebKit bug 237322, a WebKit engineer recommends 'playback'; Safari 16.4 and later]. Playback plays through the switch,
+ * as a video does, and pauses other apps' audio while the game sounds. Only Safari has navigator.audioSession; elsewhere
+ * this does nothing. Never throws: a browser that refuses the type keeps its own.
+ */
+export function preferPlayback(nav: unknown): void {
+  try {
+    const session = (nav as { audioSession?: { type: string } } | null | undefined)?.audioSession;
+    if (session && session.type !== 'playback') session.type = 'playback';
+  } catch {
+    // The session stays as the browser had it; sound may then follow the silent switch, as before.
+  }
+}
+
 export function createEngine(): ProbedEngine {
   // Scalars live in one object: a module-level let holding a large double allocates [O: T07 prototype].
   const s = {
@@ -216,7 +232,9 @@ export function createEngine(): ProbedEngine {
         if (!Ctor) return Promise.resolve();
 
         // Synchronously in the caller's stack: construction and resume have to stay inside the gesture, and nothing
-        // else does (DI-79). The rest waits for the next frame() in the queue.
+        // else does (DI-79). The rest waits for the next frame() in the queue. Amendment IS: the session type is set
+        // first, in the same gesture, so the context starts in a playback session on iOS.
+        preferPlayback((globalThis as { navigator?: unknown }).navigator);
         const ctx = new Ctor({ latencyHint: 'interactive' });
         s.ctx = ctx;
         void ctx.resume().catch(() => undefined);

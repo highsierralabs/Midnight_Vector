@@ -1810,6 +1810,10 @@ Dependabot alert 1 (opened 2026-11-12) named `minimatch` 10.2.6, GHSA-g3hv-75wg-
 
 The operator's request of 2026-12-02: an easy and a hard mode beside the current game, which is NORMAL; EASY with fewer obstacles and smoother transitions between the rings, HARD with the rings further apart (left, right, up and down) and boost 25% faster, to be play-tested and tuned. The operator chose the start screen only, bests per difficulty and a higher ceiling for HARD, and ratified the plan as recommended. **Contract, additive (T00 amendment DF, CR-DF1):** `Difficulty`, `DIFFICULTY_SPEC` (boost 187.5 and ceiling 20 on HARD), `WorldOptions.difficulty?`, `Sim.setDifficulty`, `FrameView.difficulty?`, `UiCommands.setDifficulty`. Each difficulty is its own pure world; only item rows differ. NORMAL is unchanged: its world, sim and determinism goldens and every reference held. The code went through T00, T01, T02, T05, T08, T10 and T11 as amendment DF; the record is `plans/T15-difficulty.md`.
 
+**DI-132. No sound on an iPhone (T07 amendment IS): a playback audio session.**
+
+A player reported no sound on an iPhone, 2026-12-02. Safari's default Web Audio session is ambient, which the Ring/Silent switch mutes, and the engine set none (WebKit bug 237322; MDN AudioSession.type). The operator chose the fix after the trade-off was put: `unlock` sets `navigator.audioSession.type = 'playback'` in the gesture, before the context, where Safari has it. The game then sounds through the silent switch and pauses other apps' audio while it plays. No contract change. Untested on any iPhone: whether the reporter's phone was on silent is not known, and nobody here has one.
+
 ## Open after this pass
 
 Each has an owner and a named check. None is decided here, and none can be without running code or a person.
@@ -1841,6 +1845,7 @@ Each has an owner and a named check. None is decided here, and none can be witho
 | A19h's DI-83 rows are red on the committed code on this machine on 2026-12-01: one `engine.frame()` of the launch build reads 4.5 to 5.9 ms against DI-79's 4, in 20 launches before and after amendment DS; every other limit of the rows holds. They passed on 2026-11-06 | A rerun on an idle machine. If it is still red, T07 finds the slice and splits it, or the T00 owner restates the limit | T07; the T00 owner; evidence in T07's amendment DS, Surprises |
 | Whether EASY feels easier and still fun, and HARD's swings are hard but fair, at cruise and on boost (DI-131) | The operator plays each over the tailnet preview; T15's H-DF1 and H-DF2 | The operator; T15 |
 | HARD's boost at 225, retuned from 187.5 by the operator after playing it on 2026-12-02 (DI-131): right, or another number | The operator plays it; `DIFFICULTY_SPEC[2].boostSpeed` is the one number to change | The operator; T15's H-DF3 |
+| Sound on an iPhone with the silent switch on, and other apps' audio pausing at LAUNCH (DI-132) | A player with an iPhone on Safari 16.4 or later; nobody here has one | The operator; T07's HC-IS1 |
 | HARD's far-terrain sparkle with the camera raised: S1far up to 11.25% (Cyber Canyon) against NORMAL's 7% gate, ship at y 17.4 (DI-131) | The operator looks at HARD high in Cyber Canyon; if it shows, a lower `FOLLOW_Y_HIGH` with the ship framed less generously, or a camera that climbs only above 14, then T11's motion rows on HARD | The operator; T10, T11 |
 | HARD on the operator's phone (DI-131) | The tailnet preview on the Pixel; T15's H-DF4 | The operator |
 
