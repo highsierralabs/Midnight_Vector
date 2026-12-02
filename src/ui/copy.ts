@@ -16,6 +16,9 @@ export const SETUP_SCREEN = 'SCREEN';
 /** Amendment MS: the soundtrack's row. Its buttons are MUSIC_NAMES. */
 export const SETUP_MUSIC = 'MUSIC';
 export const SETUP_FULLSCREEN = 'FULL SCREEN';
+/** T15: the difficulty's row, on the title only. Its buttons are DIFFICULTY_LABELS, in Difficulty order. */
+export const SETUP_DIFFICULTY = 'DIFFICULTY';
+export const DIFFICULTY_LABELS: readonly string[] = ['EASY', 'NORMAL', 'HARD'];
 export const CHOICE_ON = 'ON';
 export const CHOICE_OFF = 'OFF';
 export const CHOICE_CLEAN = 'CLEAN';

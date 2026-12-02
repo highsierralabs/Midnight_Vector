@@ -1,5 +1,5 @@
 // Camera follow gains (section 6.1, S-40, DI-81, DI-88). Pure.
-import { CAMERA_FOV, PLAY_HALF_X, SHIP_FORWARD } from '../contracts/index';
+import { CAMERA_FOV, DIFFICULTY_SPEC, PLAY_HALF_X, PLAY_Y_MAX, SHIP_FORWARD, type Difficulty } from '../contracts/index';
 import { SHIP_HALF_LENGTH, SHIP_HALF_WIDTH } from '../render/props/ship';
 
 /** Section 6.1's floor: the gain never goes below it, and holds it from aspect about 2.3023 up (DI-88). */
@@ -12,6 +12,18 @@ export const FOLLOW_EDGE = 0.85;
  * the old values. The ship now climbs and dives on screen rather than the view with it.
  */
 export const FOLLOW_Y = 0.15;
+/**
+ * T15. Camera y per ship y where the ceiling is above PLAY_Y_MAX (HARD's 20). At .15 the ship's top at y 20 projected to NDC
+ * 1.60, out of frame, and .45 still to 1.02; .55 puts it at .82, inside NORMAL's own worst, .89 at y 14 [O: projection of
+ * the real ship body, pitched +-.22, tests/unit/app/difficulty.test.ts]. The camera then climbs with the swoop, which DI-118
+ * avoided for the far-terrain sparkle; T15 measures that on HARD and does not gate it.
+ */
+export const FOLLOW_Y_HIGH = 0.55;
+
+/** Camera y per ship y for a difficulty: FOLLOW_Y wherever the ceiling is PLAY_Y_MAX, so EASY and NORMAL are unchanged. */
+export function followGainY(d: Difficulty): number {
+  return DIFFICULTY_SPEC[d]!.yMax > PLAY_Y_MAX ? FOLLOW_Y_HIGH : FOLLOW_Y;
+}
 /**
  * The nearest depth of the ship's widest point: T05's body is SHIP_HALF_WIDTH to each side and reaches SHIP_HALF_LENGTH
  * toward the camera (wing tips at 2.15, fins at 2.2), so its outer corner is taken at (SHIP_HALF_WIDTH, SHIP_FORWARD -

@@ -1,6 +1,6 @@
 // A9: UiCommands routing per T02's and T08's seams.
 import { describe, expect, it } from 'vitest';
-import { CamMode, MusicTrack, SimMode, type AudioEngine, type Governor, type Tier } from '../../../src/contracts/index';
+import { CamMode, Difficulty, MusicTrack, SimMode, type AudioEngine, type Governor, type Tier } from '../../../src/contracts/index';
 import { createCommands } from '../../../src/app/commands';
 import { createFakeSim } from './fixtures/fakes';
 
@@ -27,8 +27,9 @@ function rig() {
   let governor: Governor | null = null;
   const view = { reducedMotion: false, crt: false };
   const cam: { want: CamMode } = { want: CamMode.CHASE };
-  const cmd = createCommands({ sim, audio, view, cam, crtForced: null, governor: () => governor });
-  return { log, sim, cmd, view, cam, forced, gov, setGovernor: (g: Governor | null) => { governor = g; }, unlocked: () => unlockResolved };
+  const t15 = t15Deps(null);
+  const cmd = createCommands({ sim, audio, view, cam, crtForced: null, governor: () => governor, ...t15 });
+  return { log, sim, cmd, view, cam, forced, gov, t15, setGovernor: (g: Governor | null) => { governor = g; }, unlocked: () => unlockResolved };
 }
 
 describe('createCommands', () => {
@@ -128,11 +129,67 @@ describe('createCommands', () => {
   it('T14: under a ?crt force, setCrt cannot move the view off the forced value', () => {
     for (const forced of [true, false]) {
       const view = { reducedMotion: false, crt: !forced };
-      const cmd = createCommands({ sim: rig().sim, audio: {} as AudioEngine, view, cam: { want: CamMode.CHASE }, crtForced: forced, governor: () => null });
+      const cmd = createCommands({ sim: rig().sim, audio: {} as AudioEngine, view, cam: { want: CamMode.CHASE }, crtForced: forced, governor: () => null, ...t15Deps(null) });
       cmd.setCrt(!forced);
       expect(view.crt).toBe(forced);
       cmd.setCrt(forced);
       expect(view.crt).toBe(forced);
     }
+  });
+});
+
+/** T15: the world switch, view and flags createCommands needs, recording what it is asked to do. */
+function t15Deps(forced: Difficulty | null) {
+  const sets: Difficulty[] = [];
+  const worlds = {
+    world: {} as never,
+    difficulty: Difficulty.NORMAL as Difficulty,
+    set(d: Difficulty): void { sets.push(d); worlds.difficulty = d; },
+  };
+  return {
+    worlds, sets,
+    diffView: { difficulty: Difficulty.NORMAL as Difficulty, followY: 0.15 },
+    difficultyForced: forced,
+    flags: { rebuildPending: false },
+  };
+}
+
+describe('T15 setDifficulty', () => {
+  it('in DEMO: points the world at it, sets the sim, the camera gain and the view, and asks for a rebuild', () => {
+    const r = rig();
+    const simSets: Difficulty[] = [];
+    r.sim.setDifficulty = (d) => { simSets.push(d); };
+    r.cmd.setDifficulty(Difficulty.HARD);
+    expect(r.t15.sets).toEqual([Difficulty.HARD]);
+    expect(simSets).toEqual([Difficulty.HARD]);
+    expect(r.t15.diffView).toEqual({ difficulty: Difficulty.HARD, followY: 0.55 });
+    expect(r.t15.flags.rebuildPending).toBe(true);
+    r.t15.flags.rebuildPending = false;
+    r.cmd.setDifficulty(Difficulty.HARD);
+    expect(r.t15.sets).toEqual([Difficulty.HARD]);
+    expect(r.t15.flags.rebuildPending).toBe(false);
+    r.cmd.setDifficulty(Difficulty.EASY);
+    expect(r.t15.diffView).toEqual({ difficulty: Difficulty.EASY, followY: 0.15 });
+  });
+
+  it('outside DEMO it does nothing, so a run keeps the difficulty it launched with', () => {
+    const r = rig();
+    r.cmd.launch();
+    for (const mode of [SimMode.PLAY, SimMode.CRUISE, SimMode.SIGNAL_LOST]) {
+      r.sim.state.mode = mode;
+      r.cmd.setDifficulty(Difficulty.HARD);
+    }
+    expect(r.t15.sets).toEqual([]);
+    expect(r.t15.flags.rebuildPending).toBe(false);
+    expect(r.t15.diffView.difficulty).toBe(Difficulty.NORMAL);
+  });
+
+  it('under a ?difficulty force the player\'s choice cannot move it', () => {
+    const t15 = t15Deps(Difficulty.NORMAL);
+    const cmd = createCommands({ sim: rig().sim, audio: {} as AudioEngine, view: { reducedMotion: false, crt: false }, cam: { want: CamMode.CHASE }, crtForced: null, governor: () => null, ...t15 });
+    cmd.setDifficulty(Difficulty.HARD);
+    cmd.setDifficulty(Difficulty.EASY);
+    expect(t15.sets).toEqual([]);
+    expect(t15.diffView.difficulty).toBe(Difficulty.NORMAL);
   });
 });

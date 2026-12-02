@@ -708,7 +708,8 @@ All numbers are unplaytested starting values [A]. T02 owns them as named constan
 | Hit | Shield -1, SYNC halved, speed x0.65 recovering over 1.5 s, 1.2 s ghost |
 | Shield 0 | `SIGNAL_LOST`: SYNC = 1, autopilot for 3 s, shields refill, **score kept** |
 | Sector | Each zone has a seeded objective (gates threaded, chain length, grazes, no-hit distance, boost distance). The checkpoint arch, a GATE record with `a = 1` every 100 chunks that never counts as a miss, grades S to C with a bonus. T01 places it, T05 draws it, T02 grades it |
-| Bests | Best score and furthest distance in `localStorage`, in try/catch, owned by T08 |
+| Bests | Best score and furthest distance in `localStorage`, in try/catch, owned by T08, kept per difficulty (T15) |
+| Difficulty (T15) | EASY, NORMAL, HARD, chosen on the start screen and fixed for the run. NORMAL is every rule above. EASY: half the hazards, and each gate closer to the last, sideways and in height. HARD: the gates further apart sideways and in height, the ship's ceiling at 20 in place of 14, and boost to 225, 50% over NORMAL (the operator, 2026-12-02, after playing 187.5). `DIFFICULTY_SPEC` (§8.1) holds the boost speed and ceiling; T01 holds the lane and hazard tables |
 
 **Invariants, fuzz-tested:** `speed >= 45` at all times (27 under reduced motion), travel strictly increases every step, `dt` is never scaled. Collisions are deterministic swept-z checks at the ship plane, `travel + SHIP_FORWARD`, against items in `ITEM_WINDOW_BEHIND`'s window (§8.1), in `(x, y)`, never terrain.
 
@@ -727,7 +728,7 @@ any  --no WebGL2 or restore timeout--> fatal page
 
 Idle freezes score, shields, SYNC and objectives alike, because otherwise a parked player farms best score and loses shields with nobody at the controls. Furthest distance accrues only while score accrues, so CRUISE and idle autopilot cannot farm it either (DI-61).
 
-**The start screen (T08 amendment SS).** The title holds one LAUNCH button and, under it, rows of options in the manner of Synthwave City's start menu: POV (chase, cockpit, nose), HUD (on, off), SCREEN (clean, CRT), MUSIC (synthwave, darksynth; T08 amendment MS, §7.6) and FULL SCREEN (off, on; not shown where the browser has no element fullscreen). They are drawn three over two; from 561 to 660 px wide each label sits over its buttons, and at 560 px or less they are one column. Each is the same remembered setting as its control in the cruise card, which keeps them all, and a change in either place shows in the other. The card's control for the soundtrack is a button at the end of its MUSIC volume row that shows the soundtrack's name and steps to the other one. Only LAUNCH starts a run: a press of it, or Enter or Space while the focus is not on an option. No other key and no press elsewhere on the title launches, so choosing an option cannot start a run by accident. The arrows and Tab move between LAUNCH and the options. The road behind the title is still drawn with the chase camera, whatever POV shows (§6.1). After 30 s idle everything but LAUNCH fades and the options take no press.
+**The start screen (T08 amendment SS).** The title holds one LAUNCH button and, under it, rows of options in the manner of Synthwave City's start menu: POV (chase, cockpit, nose), HUD (on, off), SCREEN (clean, CRT), MUSIC (synthwave, darksynth; T08 amendment MS, §7.6), DIFFICULTY (easy, normal, hard; T15, start screen only, not in the cruise card) and FULL SCREEN (off, on; not shown where the browser has no element fullscreen). They are drawn three over three; from 561 to 660 px wide each label sits over its buttons, and at 560 px or less they are one column. Each is the same remembered setting as its control in the cruise card, which keeps them all, and a change in either place shows in the other. The card's control for the soundtrack is a button at the end of its MUSIC volume row that shows the soundtrack's name and steps to the other one. Only LAUNCH starts a run: a press of it, or Enter or Space while the focus is not on an option. No other key and no press elsewhere on the title launches, so choosing an option cannot start a run by accident. The arrows and Tab move between LAUNCH and the options. The road behind the title is still drawn with the chase camera, whatever POV shows (§6.1). After 30 s idle everything but LAUNCH fades and the options take no press.
 
 Pause is CRUISE. **There is no true pause: R1 wins, and a player cannot freeze the screen.** This is stated in the UI ("the road never stops") and raised as an operator decision in §14.
 
@@ -838,6 +839,23 @@ export const SPEED_FLOOR = 45;
 export const SPEED_CRUISE = 80;
 export const SPEED_MAX = 150;
 
+/**
+ * T15. The player's difficulty, chosen on the title and fixed for a run. NORMAL is the game as it was before T15, exactly.
+ * boostSpeed replaces SPEED_MAX as the boost target, in u/s, before the reduced-motion scale; yMax replaces PLAY_Y_MAX as the
+ * ship's ceiling and the top of the absolute input map. SPEED_MAX and PLAY_Y_MAX keep their values and remain the cosmetic
+ * normalisers, so feel, speed lines, engine glow and wind saturate at SPEED_MAX. T01 holds the lane and hazard tables.
+ */
+export const Difficulty = { EASY: 0, NORMAL: 1, HARD: 2 } as const;
+export type Difficulty = (typeof Difficulty)[keyof typeof Difficulty];
+export const DIFFICULTY_COUNT = 3;
+export const DIFFICULTY_NAMES = ['easy', 'normal', 'hard'] as const;
+export interface DifficultySpec { readonly boostSpeed: number; readonly yMax: number }
+export const DIFFICULTY_SPEC: readonly DifficultySpec[] = [
+  { boostSpeed: SPEED_MAX, yMax: PLAY_Y_MAX },   // EASY
+  { boostSpeed: SPEED_MAX, yMax: PLAY_Y_MAX },   // NORMAL
+  { boostSpeed: 225, yMax: 20 },                 // HARD: boost 50% faster (the operator, after playing 187.5), ceiling 20
+];
+
 export const PHASE_COUNT = 8;
 /** Beat, bar, phrase, then 1 s, 4 s, 16 s, 64 s, 256 s. Integer ticks, so phases are exact. */
 export const PHASE_PERIOD_TICKS = [72, 288, 1152, 120, 480, 1920, 7680, 30720] as const;
@@ -940,7 +958,7 @@ export interface Travel { chunk: number; local: number }
 
 // ---- world ----
 /** createWorld throws RangeError on a non-integer seed, or on a periodChunks that is negative, non-integer or not a multiple of 8. Every function of chunk reduces it first, so k and k + periodChunks * n give identical bytes. */
-export interface WorldOptions { seed: number; periodChunks: number }   // periodChunks 0 = aperiodic
+export interface WorldOptions { seed: number; periodChunks: number; difficulty?: Difficulty }   // periodChunks 0 = aperiodic; difficulty omitted = NORMAL (T15)
 /** §5.1. World seed when no ?seed= is given. It decides the opening, so T11 may retune it under §8. */
 export const DEFAULT_SEED = 155;   // 1985 until CCR-T11-5 (DI-102)
 
@@ -1049,6 +1067,11 @@ export interface Sim {
   setReducedMotion(on: boolean): void;
   /** Harness only. In PLAY, acts as if shields just reached 0; no-op in any other mode. */
   forceSignalLost(): void;
+  /**
+   * T15. From DEMO only, otherwise a silent no-op. Sets the boost speed and ceiling of DIFFICULTY_SPEC[d] and rebuilds its item
+   * rows from the world, which the caller has already pointed at d. Emits no event; leaves tick, mode, score and warpSerial alone.
+   */
+  setDifficulty(d: Difficulty): void;
 }
 
 // ---- feel ----
@@ -1107,6 +1130,8 @@ export interface FrameView {
   reducedMotion: boolean;
   /** T14. The CRT screen (scanlines, aperture grille, tube corners) is on. Read by the post stack only. */
   crt: boolean;
+  /** T15. The difficulty in force; absent means NORMAL. The props layer reads its ceiling for the fence's height, the UI its bests. */
+  difficulty?: Difficulty;
 }
 
 // ---- rendering ----
@@ -1224,6 +1249,8 @@ export interface UiCommands {
   setCrt(on: boolean): void;
   /** DS. The soundtrack from now on. Ui.mount calls it at once with the stored choice. */
   setMusicTrack(track: MusicTrack): void;
+  /** T15. The difficulty from now on, honoured only in DEMO; app/ ignores it otherwise. Ui.mount calls it at once with the stored choice. */
+  setDifficulty(d: Difficulty): void;
 }
 export type FatalReason = 'no-webgl2' | 'context-lost-permanent' | 'shader-error' | 'runtime-error';
 /** mount(root): root is an empty element above the canvas, never transformed, and input attaches to the canvas itself. DOM hooks for tests, as data-mv values: title, launch, hud, km, sector, cruise, resume, signal-lost, context-lost, autopilot, reduced, quality, fatal, reload. <html data-mv-mode> is demo, play, cruise or lost. The UI writes no bests once warpSerial is non-zero. */
@@ -1246,6 +1273,7 @@ export interface HarnessStats {
 /**
  * Real page query, read only by app/. ?harness enables window.__mv. Under it ?period=<n> sets WorldOptions.periodChunks, default 1024, 0 = aperiodic. In any mode, ?seed=<int> overrides DEFAULT_SEED, and ?tier=0..4 sets CreateGovernor.forced with no boot timing. A bad value warns and falls back.
  * T14. In any mode, ?crt=0|1 forces the CRT screen over the player's choice; under ?harness with no ?crt it is forced off, so a gate measures the frame it was drawn for.
+ * T15. In any mode, ?difficulty=easy|normal|hard forces the difficulty over the player's choice. With none it is the player's, NORMAL on a fresh store, so a harness run on a fresh browser context measures NORMAL.
  * The periodic world holds only zones 0 to 10 and jumps at multiples of 1024, so judge no picture across a wrap, and use ?period=0 to reach all 36 palette and biome pairs.
  * Wash-out metrics on final 8-bit RGBA, one meaning for T06, T09 and T11 (§6.7). Near-white: share of pixels with min(r, g, b) > 235. Mean chroma: mean of max - min. Haze lift: mean Rec.709 luma of the frame minus the same frame under forceFeel({ bloomGain: 0 }), whole frame.
  * blackP10: nearest-rank 10th percentile of rounded Rec.709 luma, whole frame. Limits and negative controls are in §6.7.
@@ -1823,6 +1851,7 @@ Sync and timer query both track the load, about 0.4 ms apart. **rAF delta with v
 | **T12** | Public release: README, licence, third-party notices, contributing guide, screenshots, GitHub Pages workflow | `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `CONTRIBUTING.md`, `docs/screenshots/**`, `.github/**`, `docs/GOVERNANCE.md`, `.githooks/**`, `plans/T12-release.md` | T10 | `plans/T12-release.md` |
 | **T13** | Camera views: a cockpit view with a dashboard, wheel and arms, and a nose camera. It owns its acceptance specs; the code is in T00's, T05's, T08's and T10's paths and goes through their plans | `tests/views/**`, `plans/T13-views.md` | T10, T11 | `plans/T13-views.md` |
 | **T14** | CRT screen: Synthwave City's scanlines, aperture grille and tube corners, on by default, with a box in the cruise card. The code is in T00's, T06's, T08's and T10's paths and goes through their plans | `plans/T14-crt.md` | T10, T11, T13 | `plans/T14-crt.md` |
+| **T15** | Difficulty: EASY, NORMAL and HARD on the start screen, NORMAL being the game as before, with bests per difficulty. The code is in T00's, T01's, T02's, T05's, T08's and T10's paths, with a report-only art row in T11's and a README paragraph in T12's, and goes through their plans as amendment DF | `plans/T15-difficulty.md` | T10, T11, T13, T14 | `plans/T15-difficulty.md` |
 
 Parallelism:
 
@@ -1834,6 +1863,7 @@ T00 (serial, first)
            |-> T12 (release files and deploy only; no path in T11's window)
            |-> T13 (camera views, after T11; code through the owners' plans)
            |-> T14 (CRT screen, after T13; code through the owners' plans)
+           |-> T15 (difficulty, after T14; code through the owners' plans)
 ```
 
 - T03 to T06 get screenshots before integration through `dev/*.html` and `startDevShell`, using `createFakeWorld()`.
@@ -1850,6 +1880,7 @@ Definition of done for every task: its plan's acceptance list passes, `npm run c
 |---|---|---|
 | **Ribbon addressed by integer chunks, no rebase** | Infinity | 2D chunk grid and pool: adds queues and bursts a forward-only world doesn't need. Discrete floating-origin rebase: a cross-system event that can pop |
 | **First person moves the view origin, not the camera (T13)** | The operator's request for a cockpit view and a nose camera, 2026-11-12 | Moving the camera to the ship: the props and ship programs subtract `vec3(cameraPosition.xy, 0.)` and the GLSL gate bans `cameraPosition.z`, so every near fade and fog distance would be 14 u off. A cockpit in a layer of its own: render siblings may not import each other, and the mesh builder and line shader it needs are the props layer's. Readouts drawn in the scene: there is no text in the scene to build on |
+| **Three difficulties, chosen on the start screen, NORMAL unchanged (T15)** | The operator's request, 2026-12-02: an EASY mode with fewer obstacles and smoother transitions between the rings, and a HARD mode with the rings further apart (left, right, up and down) and boost 25% faster. The operator chose the start screen only, bests per difficulty, and a higher ceiling for HARD. Each difficulty is its own pure world, (seed, period, difficulty), behind one `WorldSource` in `app/` | Choosing it in the cruise card too: it would rebuild the road in front of a live player. Reusing `warpSerial` for the rebuild: a warp disqualifies bests. Keeping HARD inside y 14: a gate threads anywhere within 8 u of its centre, so height steps inside 14 change little |
 | **The CRT screen replaces the scan while on, and off is the old frame (T14)** | The operator's request, 2026-11-17: Synthwave City's CRT effect, on by default, with a box in the cruise card to turn it off | Adding the City's lines on top of the scan: two patterns at nearly the same pitch beat. Gating the CRT frame by §6.7's limits: the grille is meant to raise chroma. Turning it off on the low tiers: it costs a few ALU in a pass that runs anyway, and a player's choice should hold at every tier |
 | **Setup options on the start screen, and only LAUNCH launches (T08 amendment SS)** | The operator's request, 2026-11-30: move setup options to the start screen, with a POV selection and a full screen option, in the style of Synthwave City's start menu. The operator chose the HUD and CRT rows as well, to keep every option in the cruise card, and LAUNCH-only launching | Any key and a tap anywhere still launching: a near miss on a small option would start the run, and the arrows could not move between options. Removing the options from the cruise card: the camera would have no touch control mid-run. Keeping LAUNCH - NO HUD beside a HUD row: two controls for one setting on one screen |
 | **A second score chosen by the player, switched at a bar line (T07 amendment DS, T08 amendment MS)** | The operator's request, 2026-11-30: a darksynth music track, with a music selection option on the start screen. A second composer and a timbre switch in the same voices keep the kit, the graph, the clock and the launch build as they are, so the first score renders as it did and the launch budget of DI-83 is untouched | A different tempo for the darksynth score: `BPM` is a frozen constant the sim's beat and the visuals' pulses share. A second kit or bus graph: more work in the launch build that D-009 bounded, for a difference the voices can make. Switching in the middle of a bar: half a bar of one score's chord under the other's bass. Switching only on a phrase line, as a sector change does: up to 9.6 s before a press is heard. A query parameter to force it: no gate needs one, since a clean store gives the first score |

@@ -33,6 +33,8 @@ On a phone the game plays in landscape. Held upright, it asks you to turn the ph
 
 There are two soundtracks: the synthwave one, and a darker, harder darksynth one. Pick one in the MUSIC row on the start screen, or with the button beside the music volume in the cruise menu; a change mid-run is heard from the next bar. Your choice is remembered.
 
+There are three difficulties. NORMAL is the game as it has always been. EASY has half the hazards, and each ring sits closer to the one before it. HARD swings the rings further left, right, up and down, lets the ship climb higher to reach them, and boosts 50% faster. Pick one in the DIFFICULTY row on the start screen; it holds for the whole run, and each difficulty keeps its own best score and distance.
+
 The cruise menu has the music and effects volumes, the soundtrack, mute, the camera, quality, fullscreen, hide HUD and reduced motion. It is not a pause: the rules freeze and the hazards turn to ghosts, but the world keeps moving behind it.
 
 Your best score and furthest distance are kept in your browser's local storage. Nothing is sent anywhere.

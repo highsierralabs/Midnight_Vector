@@ -6,7 +6,7 @@ owner: T11 executor
 depends_on: [T10]
 owns: [src/render/**, src/world/palettes.ts, src/world/biomes.ts, src/contracts/glsl/hero.glsl, src/feel/tuning.ts, src/sim/tuning.ts, tests/art/**, plans/T11-art-pass.md]
 reads: [architecture.md, Agents.md, src/**, dev/**, tests/**, plans/**]
-updated: 2026-11-18T04:06Z
+updated: 2026-12-02T23:00Z
 ---
 
 ## 1. Purpose
@@ -1443,6 +1443,7 @@ Paste short output into Progress as each passes. Every viewed row means the file
 - [x] 2026-11-18T03:58Z **A26, viewed** (round `a26b`): `mid-sheet.png`, all 30 midpoints, none beige or washed; `trans-2-1-curves.png`, chroma and lit saturation above their lines and near-white under its line throughout; `first10.png`, the poster at .27 s, the title at .73 s, the world under the title by 2.11 s, no black or white frame; `launch.png`, the HUD from +.4 s and the score rising; `heat-b0` to `heat-b5`, motion on scenery and floor, sky and ship still, nothing hot in the far band. Not viewed: the other two transition curves, the slit scans but `b0-r612`, the sheet and A/B pages. J9 and J10 not re-scored.
 - [x] 2026-11-18T04:06Z **T05 amendment SK** (operator's choice, T05 Progress): A39 runs on `gpu` only. `npm run test:software` rerun, 03:59:09Z to 04:06:00Z: exit 0, 53 passed, 595 skipped (A39 among them). With it A21 is green.
 - [x] 2026-11-18T04:06Z **Status `done` (A27).** A7, A9, A11, A13, A20 and A21 green on the current build; A25 answered, HC10 skipped; the operator told what changed in the session report. Outcomes written, section 13.
+- [x] 2026-12-02T23:00Z **Amendment DF (for T15, DI-131): a report-only row.** `tests/art/difficulty.spec.ts` measures S1far, cruise with props hidden, in the six biomes, NORMAL at the art pose (ship y 10.13) against HARD with the DEMO ship steady at y 17.38. NORMAL 0.11 to 6.04%; HARD 1.13 to 11.25%, over NORMAL's 7% gate in Cyber Canyon (11.25%) and at it on the Boulevard (7.00%). HARD's raised camera is what DI-118 avoided; T15 reports it and does not gate it, and it is listed for the operator in `plans/RECONCILIATION.md`. Nothing in `motion.spec.ts` or the limits changed. Not committed.
 
 ## 10. Surprises and discoveries
 
@@ -2002,3 +2003,4 @@ Known not verifiable by T11 regardless: beauty as anything but the operator's ve
 - 2026-11-12T18:04Z **Identifiers replaced (T12, DI-120), at the operator's choice before the repository is made public.** The operator's Windows user name in session scratch paths now reads `<user>` (2 lines), and the operator's tailnet address reads `<tailnet-ip>` (1 line). Nothing else in those lines changed, quoted text included. The commits before this one keep the old text. Status unchanged. Not committed.
 - 2026-11-18T02:35Z **Amendment OA** (DI-124): O1's accepted red made a gate in `thresholds.ts` and `sheet36.spec.ts`; round `oa1` green. Status unchanged (`blocked`). `owns` and `reads` unchanged.
 - 2026-11-18T04:06Z **Closed, status `done`.** HC10 recorded as skipped by the operator; A26 run on `HEAD` `6533115` and viewed; T05's A39 put on `gpu` only (T05 amendment SK); Progress, a Decision log row, section 13's close. `owns` and `reads` unchanged. Not committed.
+- 2026-12-02T23:00Z **Amendment DF** (for T15, DI-131): a report-only art row for HARD. `owns` and `reads` unchanged. Not committed.

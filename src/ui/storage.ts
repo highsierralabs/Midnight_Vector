@@ -1,6 +1,6 @@
 // Bests and settings over an injected store. Every access is in try/catch, since private modes and blocked storage throw
 // on read as well as on write (Agents.md). Bad data gives defaults and never an exception.
-import { CamMode, MusicTrack, type Tier } from '../contracts/index';
+import { CamMode, DIFFICULTY_NAMES, Difficulty, MusicTrack, type Tier } from '../contracts/index';
 
 export interface StoreLike {
   getItem(key: string): string | null;
@@ -8,6 +8,8 @@ export interface StoreLike {
 }
 
 export const BESTS_KEY = 'mv.bests.v1';
+/** T15: bests per difficulty, indexed by Difficulty. NORMAL keeps BESTS_KEY, so the records from before T15 are NORMAL's. */
+export const BESTS_KEYS: readonly string[] = ['mv.bests.easy.v1', BESTS_KEY, 'mv.bests.hard.v1'];
 export const SETTINGS_KEY = 'mv.settings.v1';
 
 /** At 120 ticks per second, one bests write per 5 s while they rise, plus pagehide (DI-52). */
@@ -26,11 +28,13 @@ export interface Settings {
   crt: boolean;
   /** Amendment MS: the soundtrack. Absent or unknown in a stored object loads SYNTHWAVE, so a store from before MS loads as it was. `music` is the volume. */
   track: MusicTrack;
+  /** T15: the difficulty, stored by name. Absent or unknown in a stored object loads NORMAL, so a store from before T15 loads as it was. */
+  difficulty: Difficulty;
 }
 export interface Bests { score: number; km: number }
 
 export function defaultSettings(): Settings {
-  return { music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE };
+  return { music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE, difficulty: Difficulty.NORMAL };
 }
 
 function read(store: StoreLike, key: string): unknown {
@@ -87,6 +91,11 @@ export function nextTrack(t: MusicTrack): MusicTrack {
   return t === MusicTrack.SYNTHWAVE ? MusicTrack.DARKSYNTH : MusicTrack.SYNTHWAVE;
 }
 
+function difficulty(v: unknown): Difficulty {
+  const i = (DIFFICULTY_NAMES as readonly unknown[]).indexOf(v);
+  return i === Difficulty.EASY ? Difficulty.EASY : i === Difficulty.HARD ? Difficulty.HARD : Difficulty.NORMAL;
+}
+
 export function loadSettings(store: StoreLike): Settings {
   const d = defaultSettings();
   const o = read(store, SETTINGS_KEY);
@@ -104,19 +113,20 @@ export function loadSettings(store: StoreLike): Settings {
     cam: cam(field(o, 'cam')),
     crt: typeof crt === 'boolean' ? crt : d.crt,
     track: track(field(o, 'track')),
+    difficulty: difficulty(field(o, 'difficulty')),
   };
 }
 
 export function saveSettings(store: StoreLike, s: Readonly<Settings>): void {
-  write(store, SETTINGS_KEY, { music: s.music, sfx: s.sfx, muted: s.muted, quality: s.quality, reduced: s.reduced, hideHud: s.hideHud, cam: CAM_NAMES[s.cam], crt: s.crt, track: TRACK_NAMES[s.track] });
+  write(store, SETTINGS_KEY, { music: s.music, sfx: s.sfx, muted: s.muted, quality: s.quality, reduced: s.reduced, hideHud: s.hideHud, cam: CAM_NAMES[s.cam], crt: s.crt, track: TRACK_NAMES[s.track], difficulty: DIFFICULTY_NAMES[s.difficulty] });
 }
 
 function best(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
 }
 
-export function loadBests(store: StoreLike): Bests {
-  const o = read(store, BESTS_KEY);
+export function loadBests(store: StoreLike, key: string = BESTS_KEY): Bests {
+  const o = read(store, key);
   return { score: best(field(o, 'score')), km: best(field(o, 'km')) };
 }
 
@@ -133,8 +143,9 @@ export interface BestsTracker {
   flush(): void;
 }
 
-export function createBestsTracker(store: StoreLike, minTicks: number = BESTS_MIN_TICKS): BestsTracker {
-  const current = loadBests(store);
+/** T15: key is the difficulty's (BESTS_KEYS); the default is NORMAL's. */
+export function createBestsTracker(store: StoreLike, minTicks: number = BESTS_MIN_TICKS, key: string = BESTS_KEY): BestsTracker {
+  const current = loadBests(store, key);
   let dirty = false;
   let barred = false;
   let lastWrite = -Infinity;
@@ -142,7 +153,7 @@ export function createBestsTracker(store: StoreLike, minTicks: number = BESTS_MI
   function flush(): void {
     if (!dirty || barred) return;
     dirty = false;
-    write(store, BESTS_KEY, { score: current.score, km: current.km });
+    write(store, key, { score: current.score, km: current.km });
   }
 
   return {

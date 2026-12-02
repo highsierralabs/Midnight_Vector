@@ -1,6 +1,6 @@
 // A5: every row and bad value of the URL table.
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SEED } from '../../../src/contracts/index';
+import { DEFAULT_SEED, Difficulty } from '../../../src/contracts/index';
 import { parseParams } from '../../../src/app/params';
 
 function parse(search: string): { p: ReturnType<typeof parseParams>; warns: string[] } {
@@ -12,12 +12,12 @@ function parse(search: string): { p: ReturnType<typeof parseParams>; warns: stri
 describe('parseParams', () => {
   it('defaults: seed DEFAULT_SEED, aperiodic, no harness, no tier, no warning', () => {
     const { p, warns } = parse('');
-    expect(p).toEqual({ seed: DEFAULT_SEED, harness: false, period: 0, tier: null, crt: null, shatter: true });
+    expect(p).toEqual({ seed: DEFAULT_SEED, harness: false, period: 0, tier: null, crt: null, shatter: true, difficulty: null });
     expect(warns).toEqual([]);
   });
 
   it('?harness gives period 1024; ?harness&period=0 is aperiodic; ?period=n is honoured under harness', () => {
-    expect(parse('?harness').p).toEqual({ seed: DEFAULT_SEED, harness: true, period: 1024, tier: null, crt: false, shatter: false });
+    expect(parse('?harness').p).toEqual({ seed: DEFAULT_SEED, harness: true, period: 1024, tier: null, crt: false, shatter: false, difficulty: null });
     expect(parse('?harness&period=0').p.period).toBe(0);
     expect(parse('?harness&period=2048').p.period).toBe(2048);
     expect(parse('?harness&period=8').p.period).toBe(8);
@@ -69,8 +69,8 @@ describe('parseParams', () => {
   }
 
   it('combines every switch', () => {
-    const { p, warns } = parse('?harness&period=0&seed=11&tier=2&crt=1');
-    expect(p).toEqual({ seed: 11, harness: true, period: 0, tier: 2, crt: true, shatter: false });
+    const { p, warns } = parse('?harness&period=0&seed=11&tier=2&crt=1&difficulty=hard');
+    expect(p).toEqual({ seed: 11, harness: true, period: 0, tier: 2, crt: true, shatter: false, difficulty: Difficulty.HARD });
     expect(warns).toEqual([]);
   });
 
@@ -114,4 +114,20 @@ describe('parseParams', () => {
       expect(harness.warns.length).toBe(1);
     });
   }
+});
+
+
+describe('T15 ?difficulty', () => {
+  it('names easy, normal and hard; a bad value warns and leaves the player\'s choice, with or without ?harness', () => {
+    expect(parse('?difficulty=easy').p.difficulty).toBe(Difficulty.EASY);
+    expect(parse('?difficulty=normal').p.difficulty).toBe(Difficulty.NORMAL);
+    expect(parse('?difficulty=hard').p.difficulty).toBe(Difficulty.HARD);
+    expect(parse('?harness&difficulty=easy').p.difficulty).toBe(Difficulty.EASY);
+    for (const bad of ['HARD', '2', '', 'insane']) {
+      const plain = parse(`?difficulty=${bad}`);
+      expect(plain.p.difficulty).toBeNull();
+      expect(plain.warns.length).toBe(1);
+      expect(parse(`?harness&difficulty=${bad}`).p.difficulty).toBeNull();
+    }
+  });
 });

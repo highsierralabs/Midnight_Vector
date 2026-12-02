@@ -9,6 +9,7 @@ const float THIN_PX = 1.25;                              // the narrowest a thin
 in mat4 aInst;
 vec4 aInstA, aInstB, aInstC;
 uniform float uMaxDist, uDensity, uDensityWindow, uTrafficFade, uUseYaw, uGrounded, uReduced, uUnitScale, uRingCut, uViewH, uGateOpen;
+uniform float uFenceScale;                               // T15: 1, or HARD's (20 + 1) / 15, so a fence reaches over the ship's ceiling
 uniform vec4 uNearShrink;                                // T13: a pickup's two depths, then a drone's; 2 and 11 in chase
 uniform int uMotion, uSpinPhase, uLook;
 uniform float uSpinK;
@@ -128,6 +129,7 @@ void main() {
     // FENCE is laid out from its record: x span centre, radius half-width, gap centre a, gap half-width b. y absolute.
     float R = aInstC.w, gc = aInstC.y - aInstA.x, gh = aInstC.z;
     origin.y = 0.;
+    l.y *= uFenceScale;
     if (part < .5) l.x = -R + l.x;
     else if (part < 1.5) l.x = R + l.x;
     else if (part < 2.5) {

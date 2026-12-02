@@ -1,7 +1,7 @@
 // Small helpers shared by the sim tests, and the fuzz driver.
 import {
   CHUNK_LIMIT, SimMode,
-  type ControlFrame, type Sim, type SimCommand, type WorldSource,
+  type ControlFrame, type Difficulty, type Sim, type SimCommand, type WorldSource,
 } from '../../../../src/contracts/index';
 import { createSimInternal, type SimProbe } from '../../../../src/sim/sim';
 import { TUNING, type Tuning } from '../../../../src/sim/tuning';
@@ -94,6 +94,8 @@ export interface FuzzOptions {
   seed: number;
   tuning?: Partial<Tuning>;
   reducedMotion?: boolean;
+  /** T15. Set on the sim in DEMO before the warp; the world must already be this difficulty's. */
+  difficulty?: Difficulty;
 }
 
 export interface FuzzResult {
@@ -114,9 +116,10 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
   const rand = mulberry32(o.seed);
   const prev = createSnap();
   const cur = createSnap();
-  const ctx = { reducedMotion: o.reducedMotion === true };
+  const ctx = o.difficulty === undefined ? { reducedMotion: o.reducedMotion === true } : { reducedMotion: o.reducedMotion === true, difficulty: o.difficulty };
   const control: ControlFrame = { moveX: 0, moveY: 0, absolute: false, boost: false, human: false };
   sim.setReducedMotion(ctx.reducedMotion);
+  if (o.difficulty !== undefined) sim.setDifficulty(o.difficulty);
   if (!sim.warpTo(o.base, 0)) throw new Error(`runFuzz: warp to ${o.base} refused`);
 
   const chaos = o.target === 'CHAOS';

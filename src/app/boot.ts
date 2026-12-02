@@ -16,7 +16,6 @@ import { createSkyLayer } from '../render/sky/index';
 import { createTerrainLayer } from '../render/terrain/index';
 import { createSim } from '../sim/index';
 import { createUi } from '../ui/index';
-import { createWorld } from '../world/index';
 import { measureBootP95 } from './bootTiming';
 import { createCamState } from './cam';
 import { createCommands } from './commands';
@@ -28,6 +27,7 @@ import { SOFTWARE_RENDERER, createRendererOn, readRendererString } from './rende
 import { aspectOf, createSizing } from './sizing';
 import type { AppTestHook } from './testHook';
 import { createAppView } from './view';
+import { createDifficultyWorld } from './worlds';
 
 export interface BootOptions { canvas: HTMLCanvasElement; stage: HTMLElement; uiRoot: HTMLElement; search: string }
 
@@ -37,7 +37,9 @@ export async function bootApp(o: BootOptions): Promise<void> {
 
   // 1. Pure objects. view.quality is a tier-3 placeholder until step 6.
   const params = parseParams(o.search);
-  const world = createWorld({ seed: params.seed, periodChunks: params.period });
+  // T15: one world object for everyone, whose item rows follow the difficulty; NORMAL until Ui.mount sends the stored choice.
+  const worlds = createDifficultyWorld(params.seed, params.period);
+  const world = worlds.world;
   const sim = createSim(world);
   const feel = createFeel();
   const input = createInput();
@@ -51,8 +53,13 @@ export async function bootApp(o: BootOptions): Promise<void> {
   view.crt = params.crt ?? true;
   let governor: Governor | null = null;
   const cam = createCamState();
-  const commands = createCommands({ sim, audio, view, cam, crtForced: params.crt, governor: () => governor });
   const flags = createFlags();
+  const commands = createCommands({
+    sim, audio, view, cam, crtForced: params.crt, governor: () => governor,
+    worlds, diffView: view, difficultyForced: params.difficulty, flags,
+  });
+  // T15: a forced difficulty applies before anything is built; a stored one arrives from Ui.mount, still in DEMO.
+  if (params.difficulty !== null) commands.setDifficulty(params.difficulty);
   const counters = createCounters();
   const overrides = createOverrides();
   const app: LifecycleApp = { canvas, root, ui, audio, input, flags, counters, post: null, loop: null };

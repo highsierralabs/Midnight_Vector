@@ -1,6 +1,6 @@
 // measureAutopilot flies a sim in DEMO and scores it. Crossings come from the sim's own sweep through its test probe, so
 // the shape tests are the ones the rules use. T10 runs this on the real world from tests/unit/app.
-import { SIM_HZ, type ControlFrame, type WorldSource } from '../../../../src/contracts/index';
+import { SIM_HZ, type ControlFrame, type Difficulty, type WorldSource } from '../../../../src/contracts/index';
 import { Crossing } from '../../../../src/sim/collision';
 import { createSimInternal } from '../../../../src/sim/sim';
 import { TUNING, type Tuning } from '../../../../src/sim/tuning';
@@ -20,7 +20,8 @@ export interface AutopilotMetrics {
 
 const IDLE: ControlFrame = { moveX: 0, moveY: 0, absolute: false, boost: false, human: false };
 
-export function measureAutopilot(world: WorldSource, seconds: number, tuning?: Partial<Tuning>): AutopilotMetrics {
+/** T15: difficulty, when given, is set on the sim in DEMO before the first step; the world must already be that difficulty's. */
+export function measureAutopilot(world: WorldSource, seconds: number, tuning?: Partial<Tuning>, difficulty?: Difficulty): AutopilotMetrics {
   const t: Tuning = tuning ? { ...TUNING, ...tuning } : TUNING;
   let gates = 0;
   let threaded = 0;
@@ -40,6 +41,7 @@ export function measureAutopilot(world: WorldSource, seconds: number, tuning?: P
       else if (outcome === Crossing.HAZARD_CLEAR) hazards++;
     },
   });
+  if (difficulty !== undefined) sim.setDifficulty(difficulty);
   const s = sim.state;
   const steps = Math.round(seconds * SIM_HZ);
   const windowSteps = 10 * SIM_HZ;

@@ -233,7 +233,11 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
    not a grid, so each line is filled whatever is on it, and a MUSIC row left alone (no element fullscreen) sits in the
    middle at its half width. The bases add to 88% and to 80%, so with the gaps a line holds exactly its three or its two.
    One column where the window is too narrow for a line of three. The first line's labels are the short ones, and get a
-   narrower column than FULL SCREEN's needs. */
+   narrower column than FULL SCREEN's needs.
+   T15: six rows, three over three, so DIFFICULTY adds no line and LAUNCH stays where it was. The second line is built as
+   the first, its bases adding to 88% too: DIFFICULTY, with three buttons, the wide row, then MUSIC and FULL SCREEN. With
+   no element fullscreen DIFFICULTY and MUSIC fill their line between them. mv-setup-long gives a row the label column that
+   DIFFICULTY and FULL SCREEN need. */
 .mv-setup {
   display: flex;
   flex-wrap: wrap;
@@ -253,7 +257,7 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
   box-shadow: 0 0 0 1px rgba(45, 226, 230, .4);
 }
 .mv-setup-wide { flex: 6 1 36%; }
-.mv-setup-half { flex: 1 1 40%; max-width: calc(50% - .35em); --mv-setup-label: 7.6em; }
+.mv-setup-long { --mv-setup-label: 7.6em; }
 /* display: grid outranks the browser's own [hidden] rule (FH-29), so a hidden FULL SCREEN row would still draw. */
 .mv-ui .mv-setup > [hidden] { display: none; }
 .mv-setup-label {
@@ -290,7 +294,10 @@ html[data-mv-boot]:not([data-mv-boot="running"]) .mv-ui .mv-launch {
 }
 /* Amendment MS: from 561 to 660 px a line of three has no width for a label beside COCKPIT (5 px over at 568), so each
    label sits over its buttons. Such a window is a small phone on its side, or a narrow desktop window. */
-@media (min-width: 561px) and (max-width: 660px) {
+/* T15: and up to 840 px, since MUSIC is now a third of its line: with its label beside it SYNTHWAVE ran 4 to 10 px past its
+   button at 661, 700 and 820 px, and fit at 844 [O: MS-A7]. Not wider: stacking makes both lines taller and lifts LAUNCH,
+   21 px at 844 x 390, off the point the phone gesture rows tap. */
+@media (min-width: 561px) and (max-width: 840px) {
   .mv-setup-row { grid-template-columns: minmax(0, 1fr); gap: .1em; padding-top: .15em; }
 }
 @media (max-width: 560px) {

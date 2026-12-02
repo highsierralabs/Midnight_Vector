@@ -1,6 +1,6 @@
 // The title overlay: LAUNCH, and under it the option rows (amendment SS). Only LAUNCH starts a run, synchronously, inside
 // the browser's activation window.
-import { CamMode, MusicTrack, SimMode } from '../contracts/index';
+import { CamMode, Difficulty, MusicTrack, SimMode } from '../contracts/index';
 import * as copy from './copy';
 import type { UiDom } from './dom';
 import { formatKm, formatScore } from './format';
@@ -21,6 +21,8 @@ export interface TitleHandlers {
   crt(on: boolean): void;
   /** Amendment MS: the soundtrack. */
   track(t: MusicTrack): void;
+  /** T15: the difficulty, which takes effect at once on the title and is fixed from LAUNCH. */
+  difficulty(d: Difficulty): void;
   fullscreen(on: boolean): void;
 }
 
@@ -30,6 +32,11 @@ export interface Title {
   noteActivity(): void;
   /** The option rows show these settings. Called at mount and when one changes, never per frame. */
   show(s: Readonly<Settings>): void;
+  /**
+   * T15: the DIFFICULTY row shows the difficulty in force, which ?difficulty can force over the stored choice, and BEST
+   * shows that difficulty's bests. Called when it changes, never per frame.
+   */
+  showDifficulty(d: Difficulty, bests: Readonly<Bests>): void;
   /** The FULL SCREEN row shows the page's real state, which the browser decides. */
   showFullscreen(on: boolean): void;
   /** The focus is on an option, so Enter and Space are that option's press and not a launch. */
@@ -43,8 +50,12 @@ function press(b: HTMLButtonElement, on: boolean): void {
   if (b.getAttribute('aria-pressed') !== value) b.setAttribute('aria-pressed', value);
 }
 
+function bestText(bests: Readonly<Bests>): string {
+  return `${copy.LABEL_BEST} ${formatScore(bests.score)} / ${formatKm(bests.km * 1000)} KM`;
+}
+
 export function createTitle(dom: UiDom, bests: Readonly<Bests>, handlers: TitleHandlers): Title {
-  dom.best.data = `${copy.LABEL_BEST} ${formatScore(bests.score)} / ${formatKm(bests.km * 1000)} KM`;
+  dom.best.data = bestText(bests);
 
   // A slid finger fires pointerup and no click, and touch pointerdown does not activate. So pointerup, and click too,
   // which is also what Enter and Space on the focused button arrive as.
@@ -66,12 +77,17 @@ export function createTitle(dom: UiDom, bests: Readonly<Bests>, handlers: TitleH
     const t: MusicTrack = i === MusicTrack.DARKSYNTH ? MusicTrack.DARKSYNTH : MusicTrack.SYNTHWAVE;
     dom.trackChoice[i]!.addEventListener('click', () => { handlers.track(t); });
   }
+  for (let i = 0; i < dom.difficultyChoice.length; i++) {
+    const d: Difficulty = i === Difficulty.EASY ? Difficulty.EASY : i === Difficulty.HARD ? Difficulty.HARD : Difficulty.NORMAL;
+    dom.difficultyChoice[i]!.addEventListener('click', () => { handlers.difficulty(d); });
+  }
   dom.fsOff.addEventListener('click', () => { handlers.fullscreen(false); });
   dom.fsOn.addEventListener('click', () => { handlers.fullscreen(true); });
 
   // What the arrows walk: LAUNCH first, then the options in document order. setup.ts decides from their boxes.
   const stops: readonly HTMLButtonElement[] = [
-    dom.launch, ...dom.pov, dom.hudOn, dom.hudOff, dom.screenClean, dom.screenCrt, ...dom.trackChoice, dom.fsOff, dom.fsOn,
+    dom.launch, ...dom.pov, dom.hudOn, dom.hudOff, dom.screenClean, dom.screenCrt, ...dom.difficultyChoice, ...dom.trackChoice,
+    dom.fsOff, dom.fsOn,
   ];
   const boxes: Box[] = stops.map(() => ({ x: 0, y: 0, w: 0, h: 0 }));
 
@@ -89,6 +105,11 @@ export function createTitle(dom: UiDom, bests: Readonly<Bests>, handlers: TitleH
       press(dom.screenClean, !s.crt);
       press(dom.screenCrt, s.crt);
       for (let i = 0; i < dom.trackChoice.length; i++) press(dom.trackChoice[i]!, i === s.track);
+    },
+    showDifficulty(d, b) {
+      for (let i = 0; i < dom.difficultyChoice.length; i++) press(dom.difficultyChoice[i]!, i === d);
+      const text = bestText(b);
+      if (dom.best.data !== text) dom.best.data = text;
     },
     showFullscreen(on) {
       press(dom.fsOff, !on);

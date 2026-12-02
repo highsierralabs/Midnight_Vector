@@ -102,6 +102,7 @@ function createFakeSim(events: EventBuffer): Sim {
     forceSignalLost(): void {
       if (state.mode === SimMode.PLAY) state.mode = SimMode.SIGNAL_LOST;
     },
+    setDifficulty(): void { /* T15: the fake sim has no items or speed rules */ },
   };
 }
 

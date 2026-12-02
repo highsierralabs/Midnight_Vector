@@ -2,7 +2,7 @@
 // keeps the module boundary. It runs synchronously to completion, so the page is ready when goto returns, because a
 // polling wait before a first gesture would grant activation and void the gesture tests.
 import {
-  Ev, Objective, PALETTE_COUNT, SimMode,
+  Difficulty, Ev, Objective, PALETTE_COUNT, SimMode,
   type ControlFrame, type CreateInput, type CreateUi, type FatalReason, type FrameView, type InputSource, type SimState, type Tier, type Travel, type Ui,
 } from '../contracts/index';
 
@@ -137,6 +137,7 @@ export function installDevPage(deps: DevDeps): void {
   }
 
   let devMode: SimMode = SimMode.DEMO;
+  let devDifficulty: Difficulty = Difficulty.NORMAL;
   let reduced = false;
   let view: FrameView | null = null;
 
@@ -172,6 +173,11 @@ export function installDevPage(deps: DevDeps): void {
       setCamMode(m) { record('setCamMode', [m]); },
       setCrt(on) { record('setCrt', [on]); },
       setMusicTrack(t) { record('setMusicTrack', [t]); },
+      // T15: as app/ does, honoured only in DEMO, and the next frame carries it.
+      setDifficulty(d) {
+        record('setDifficulty', [d]);
+        if (devMode === SimMode.DEMO) devDifficulty = d;
+      },
     });
     input.attach(stage);
   }
@@ -188,6 +194,7 @@ export function installDevPage(deps: DevDeps): void {
     };
     if (palette !== undefined && o.palette === undefined) merged.palette = palette;
     const v = deps.scriptedFrame(t, merged);
+    v.difficulty = devDifficulty;
     // T00 promises zone is a plain mutable object at run time. It fills objective from at, so override after that.
     if (o.objective !== undefined) Object.assign(v.zone, { objective: o.objective });
     if (o.objectiveTarget !== undefined) Object.assign(v.zone, { objectiveTarget: o.objectiveTarget });

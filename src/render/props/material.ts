@@ -62,6 +62,11 @@ export interface LayerUniforms {
   uGateOpen: { value: number };
   /** T13: the depths ahead of the camera between which a spent pickup (x, y) and a drone (z, w) shrink away, far edge second. 2 and 11 in chase. */
   uNearShrink: { value: Float32Array };
+  /**
+   * T15: the fence's height over the one its mesh is built at, PLAY_Y_MAX + 1. 1 wherever the ceiling is PLAY_Y_MAX, which
+   * multiplies by exactly 1, so EASY and NORMAL draw the fence bit for bit as before; (20 + 1) / 15 on HARD.
+   */
+  uFenceScale: { value: number };
 }
 
 export function createLayerUniforms(): LayerUniforms {
@@ -70,6 +75,7 @@ export function createLayerUniforms(): LayerUniforms {
     uViewH: { value: 1080 },
     uGateOpen: { value: SHIP_FORWARD - SHIP_HALF_LENGTH },
     uNearShrink: { value: Float32Array.of(2, 11, 2, 11) },
+    uFenceScale: { value: 1 },
     uDensity: { value: 1 },
     uDensityWindow: { value: 0.03 },
     uGhost: { value: 0 },

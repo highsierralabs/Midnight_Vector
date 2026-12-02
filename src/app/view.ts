@@ -1,6 +1,6 @@
 // The app's one FrameView, mutated in place each frame, and the step 5 and 6 helpers of section 3.3. Pure.
 import {
-  CAMERA_Y, CamMode, PHASE_COUNT, SIM_HZ,
+  CAMERA_Y, CamMode, Difficulty, PHASE_COUNT, SIM_HZ,
   type BendState, type EventBuffer, type FeelState, type FrameView, type QualityProfile, type SimState, type Travel, type ZoneState,
 } from '../contracts/index';
 import { createBendState, createZoneState } from '../core/alloc';
@@ -22,6 +22,10 @@ export interface AppView {
   quality: Readonly<QualityProfile>;
   reducedMotion: boolean;
   crt: boolean;
+  /** T15. Set only by commands.setDifficulty, in DEMO. */
+  difficulty: Difficulty;
+  /** T15. Camera y per ship y, followGainY(difficulty): FOLLOW_Y on EASY and NORMAL. */
+  followY: number;
 }
 
 // Compile-time proof that AppView is a FrameView, with no cast.
@@ -42,6 +46,8 @@ export function createAppView(sim: Readonly<SimState>, events: EventBuffer, feel
     quality,
     reducedMotion: false,
     crt: false,
+    difficulty: Difficulty.NORMAL,
+    followY: FOLLOW_Y,
   };
 }
 
@@ -66,7 +72,7 @@ export function writeCamStep(v: AppView, s: Readonly<SimState>, clock: StepClock
   const x = s.prevX + (s.x - s.prevX) * alpha;
   const y = s.prevY + (s.y - s.prevY) * alpha;
   v.camX = follow.gainX * x;
-  v.camY = CAMERA_Y + FOLLOW_Y * (y - 6);
+  v.camY = CAMERA_Y + v.followY * (y - 6);
 }
 
 /**
@@ -77,7 +83,7 @@ export function writeCamAt(v: AppView, s: Readonly<SimState>, follow: Follow): v
   v.alpha = 0;
   v.dt = 0;
   v.camX = follow.gainX * s.prevX;
-  v.camY = CAMERA_Y + FOLLOW_Y * (s.prevY - 6);
+  v.camY = CAMERA_Y + v.followY * (s.prevY - 6);
 }
 
 /** Fills dst with every FeelState field of src, in place. */

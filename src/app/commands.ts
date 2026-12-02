@@ -1,5 +1,9 @@
 // UiCommands routed to live objects (T02's and T08's seams). Pure: no DOM, no clock.
-import { SimMode, type AudioEngine, type CamMode, type Governor, type Sim, type Tier, type UiCommands } from '../contracts/index';
+import {
+  SimMode, type AudioEngine, type CamMode, type Difficulty, type Governor, type Sim, type Tier, type UiCommands,
+} from '../contracts/index';
+import { followGainY } from './follow';
+import type { DifficultyWorld } from './worlds';
 
 export interface CommandDeps {
   readonly sim: Sim;
@@ -9,6 +13,11 @@ export interface CommandDeps {
   readonly crtForced: boolean | null;
   /** T13: the camera state; the loop moves the camera toward `want`. */
   readonly cam: { want: CamMode };
+  /** T15: the world switch, what the camera and the layers read of the difficulty, ?difficulty's force (null follows the player), and the loop's flags. */
+  readonly worlds: DifficultyWorld;
+  readonly diffView: { difficulty: Difficulty; followY: number };
+  readonly difficultyForced: Difficulty | null;
+  readonly flags: { rebuildPending: boolean };
   /** The final governor, or null while boot is still running. */
   governor(): Governor | null;
 }
@@ -53,6 +62,17 @@ export function createCommands(d: CommandDeps): AppCommands {
     },
     setMusicTrack(track) {
       d.audio.setTrack(track);
+    },
+    setDifficulty(choice) {
+      // Only on the title: a run keeps the difficulty it launched with, and the world in front of a player never changes.
+      if (d.sim.state.mode !== SimMode.DEMO) return;
+      const want = d.difficultyForced ?? choice;
+      if (want === d.worlds.difficulty) return;
+      d.worlds.set(want);
+      d.sim.setDifficulty(want);
+      d.diffView.difficulty = want;
+      d.diffView.followY = followGainY(want);
+      d.flags.rebuildPending = true;
     },
   };
 }

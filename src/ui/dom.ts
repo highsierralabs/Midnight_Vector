@@ -34,6 +34,8 @@ export interface UiDom {
   readonly screenCrt: HTMLButtonElement;
   /** Amendment MS: the MUSIC row's buttons, indexed by MusicTrack. */
   readonly trackChoice: readonly HTMLButtonElement[];
+  /** T15: the DIFFICULTY row's buttons, indexed by Difficulty. Title only; the CRUISE card has no difficulty control. */
+  readonly difficultyChoice: readonly HTMLButtonElement[];
   readonly fsOff: HTMLButtonElement;
   readonly fsOn: HTMLButtonElement;
   readonly setupFsRow: HTMLElement;
@@ -142,17 +144,26 @@ export function buildDom(doc: Document, root: HTMLElement): UiDom {
   const screenCrt = choice(doc, 'screen-crt', copy.LABEL_CRT);
   // Amendment MS: the soundtrack, in MusicTrack order.
   const trackChoice = [choice(doc, 'music-synthwave', copy.MUSIC_NAMES[0]!), choice(doc, 'music-darksynth', copy.MUSIC_NAMES[1]!)];
+  // T15: the difficulty, in Difficulty order.
+  const difficultyChoice = [
+    choice(doc, 'difficulty-easy', copy.DIFFICULTY_LABELS[0]!), choice(doc, 'difficulty-normal', copy.DIFFICULTY_LABELS[1]!),
+    choice(doc, 'difficulty-hard', copy.DIFFICULTY_LABELS[2]!),
+  ];
   const fsOff = choice(doc, 'fs-off', copy.CHOICE_OFF);
   const fsOn = choice(doc, 'fs-on', copy.CHOICE_ON);
   // Amendment MS: five rows, drawn three over two where the window has the width (ui.css): POV, with three buttons, is
   // the wide one of the first line, and MUSIC and FULL SCREEN, with the long words, have half a line each. FULL SCREEN is
-  // last, because it is the row that is not there in a browser with no element fullscreen.
-  const setupFsRow = setupRow(doc, 'setup-fullscreen', copy.SETUP_FULLSCREEN, [fsOff, fsOn], 'mv-setup-half');
+  // last, because it is the row that is not there in a browser with no element fullscreen. T15: six rows, three over three,
+  // so LAUNCH stays where it was: DIFFICULTY, with three buttons, is the wide one of the second line, as POV is of the
+  // first, then MUSIC and FULL SCREEN. DIFFICULTY and FULL SCREEN have the long labels. Up to 840 px each label sits
+  // over its buttons (ui.css), because a third of a line has no width for SYNTHWAVE beside its label there.
+  const setupFsRow = setupRow(doc, 'setup-fullscreen', copy.SETUP_FULLSCREEN, [fsOff, fsOn], 'mv-setup-long');
   const setup = h(doc, 'div', { class: 'mv-setup', 'data-mv': 'setup' },
     setupRow(doc, 'setup-pov', copy.SETUP_POV, pov, 'mv-setup-wide'),
     setupRow(doc, 'setup-hud', copy.SETUP_HUD, [hudOn, hudOff]),
     setupRow(doc, 'setup-screen', copy.SETUP_SCREEN, [screenClean, screenCrt]),
-    setupRow(doc, 'setup-music', copy.SETUP_MUSIC, trackChoice, 'mv-setup-half'),
+    setupRow(doc, 'setup-difficulty', copy.SETUP_DIFFICULTY, difficultyChoice, 'mv-setup-wide mv-setup-long'),
+    setupRow(doc, 'setup-music', copy.SETUP_MUSIC, trackChoice),
     setupFsRow);
   const title = h(doc, 'div', { class: 'mv-title', 'data-mv': 'title', 'data-attract': '0' },
     h(doc, 'h1', { class: 'mv-wordmark', 'data-mv': 'wordmark', 'aria-label': 'Midnight Vector' },
@@ -317,7 +328,7 @@ export function buildDom(doc: Document, root: HTMLElement): UiDom {
   );
 
   return {
-    root, title, launch, setup, pov, hudOn, hudOff, screenClean, screenCrt, trackChoice, fsOff, fsOn, setupFsRow, best, hud, score, scoreEl, sync, syncEl, shields, overdrive, overdriveFill, km, sector, objective,
+    root, title, launch, setup, pov, hudOn, hudOff, screenClean, screenCrt, trackChoice, difficultyChoice, fsOff, fsOn, setupFsRow, best, hud, score, scoreEl, sync, syncEl, shields, overdrive, overdriveFill, km, sector, objective,
     menuButton, boostButton, popups, popupText, banner, bannerTitle, bannerObjective, bannerGrade, autoTag, live, rotate,
     cruise, resume, music: music.range, sfx: sfx.range, mute: mute.box, quality, cam, camName, track, trackName, autoLabel,
     fullscreen: fullscreen.box, fullscreenRow: fullscreen.row, hideHud: hideHud.box, crt: crt.box, reduced: reduced.box,

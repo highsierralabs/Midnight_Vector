@@ -6,7 +6,7 @@ owner: T00 executor
 depends_on: []
 owns: [package.json, package-lock.json, tsconfig*.json, vite.config.ts, vitest.config.ts, playwright.config.ts, eslint.config.js, .gitignore, scripts/**, src/contracts/**, src/core/**, src/testing/**, tests/support/**, tests/boundaries/**, tests/unit/core/**, plans/README.md, plans/T00-foundation.md]
 reads: [architecture.md, Agents.md, plans/**]
-updated: 2026-12-02T00:45Z
+updated: 2026-12-03T00:30Z
 ---
 
 ## 1. Purpose
@@ -679,6 +679,8 @@ Remaining in T00's own paths: nothing. `check:task` on a task with no files yet 
 - [x] 2026-12-02T00:45Z `architecture.md` §2 and `Agents.md`'s Never line edited for the operator (DI-130).
 - [x] 2026-12-02T00:45Z Gates on the final tree: `npm ci` exit 0 (`added 140 packages`); `npm run check` exit 0 (126 files, 2167 passed, 2 skipped; glsl 200 files, 0 hits); `plans:check` 15 plans, 0 problems; `contracts:check` PASS, 7 files; `npm run build` exit 0.
 - A first `npm ci` failed with EPERM: four Vite servers left running since 2026-11-26 held rolldown's native module open, and npm had already emptied `node_modules`. The operator had them stopped and left down; the second `npm ci` passed.
+- [x] 2026-12-02T23:00Z **Amendment DF (difficulty, for T15, DI-131), reopened on the operator's request of 2026-12-02 and closed in the same pass, status `done`.** CR-DF1, additive: `Difficulty`, `DIFFICULTY_COUNT`, `DIFFICULTY_NAMES`, `DifficultySpec`, `DIFFICULTY_SPEC` (NORMAL and EASY are `SPEED_MAX` and `PLAY_Y_MAX`; HARD boosts at 187.5 with a ceiling of 20), `WorldOptions.difficulty?`, `Sim.setDifficulty`, `FrameView.difficulty?`, `UiCommands.setDifficulty`, and the `?difficulty` line of the harness comment, mirrored in `architecture.md` §8.1 (`contracts:check` PASS, 7 files). `SPEED_MAX` and `PLAY_Y_MAX` keep their values and meaning. `src/testing/fakeHost.ts`'s fake sim gains `setDifficulty`; `tests/boundaries/gates.test.ts` now finds 16 task rows and 16 plans, with T15's row in §12. Not committed.
+- [x] 2026-12-03T00:30Z **Amendment DF, retune (T15, DI-131):** `DIFFICULTY_SPEC[HARD].boostSpeed` 187.5 to 225, 50% over NORMAL, on the operator's word after playing HARD. A value in T15's own table, mirrored in §8.1; the first mirror had left `DIFFICULTY_COUNT`, `DIFFICULTY_NAMES`, `DifficultySpec` and `DIFFICULTY_SPEC` out (its block ended at the `];` of the `Difficulty` type line), now added: `contracts:check` reads 548 lines present, 0 added. Not committed.
 
 ## 10. Surprises and discoveries
 
@@ -814,6 +816,8 @@ From the VI-gates `test.fail()` repair, on 2026-11-06:
 | **AD-1: the lint pins move to `eslint` 10.16.0 and `typescript-eslint` 8.74.0, not an `overrides` entry for `minimatch`** | Both releases depend on the fixed `minimatch` 11 themselves, so no package runs against a version outside its own range, and the peer range on `typescript` is unchanged (`<6.1.0`). The operator chose option 1 (DI-130) | 2026-12-01 | T00 owner, for the operator |
 | **AD-2: `cross-spawn` moves to 7.1.2 in the lockfile alone** | It is inside eslint's `^7.0.6`, so `npm update cross-spawn` changes one resolved version and no pin. The operator agreed to fold the critical advisory into the same change | 2026-12-01 | T00 owner, for the operator |
 | **AD-3: `pins.test.ts` names the two new pins** | It asserts the §2 set exactly; the expected values follow §2, and the assertions keep their force | 2026-12-01 | T00 owner, for the operator |
+| **DF-1: the difficulty surface is additive** | CR-DF1, on the operator's request of 2026-12-02. Two members are optional (`WorldOptions.difficulty`, `FrameView.difficulty`, absent meaning NORMAL), so no existing world or frame literal changes; the three new methods' implementers changed in the same pass | 2026-12-02 | T15 executor, for the operator |
+| **DF-2: HARD's boost retuned to 225** | The operator's instruction, the highest source (Agents.md); the plan named it a tuning value from the start (H-DF3). No reader normalises by it | 2026-12-02 | T15 executor, for the operator |
 
 ## 12. Contract change requests
 
@@ -989,3 +993,5 @@ The lint pins are `eslint` 10.16.0 and `typescript-eslint` 8.74.0, and `npm audi
 - 2026-12-01T06:11Z **Amendment MT** (the soundtrack choice, for T07's amendment DS, DI-129): reopened and closed, status `done`. `owns` and `reads` unchanged. Not committed.
 - 2026-11-18T02:29Z **Amendment OA** (O1's accepted red, for T11, DI-124): opened and closed, status `done`. `owns` and `reads` unchanged.
 - 2026-12-02T00:45Z **Amendment AD** (the toolchain's advisories, DI-130): opened and closed, status `done`. `owns` and `reads` unchanged. Not committed.
+- 2026-12-02T23:00Z **Amendment DF** (difficulty, for T15, DI-131): reopened and closed, status `done`. `owns` and `reads` unchanged. Not committed.
+- 2026-12-03T00:30Z **Amendment DF, retune:** HARD's boost 225; the §8.1 mirror completed. Not committed.

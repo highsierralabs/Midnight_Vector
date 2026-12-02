@@ -1,7 +1,7 @@
 // checkStep is pure, so it can be tested alone against hand-broken transitions (fuzz.test.ts), and a test that cannot fail
 // is not evidence. Checks run in an order chosen so each broken transition names its own field.
 import {
-  EVENT_CAPACITY, CHUNK_LEN, PLAY_HALF_X, PLAY_Y_MAX, PLAY_Y_MIN, SHIELD_MAX, SIM_HZ, SimMode, SPEED_FLOOR, SPEED_MAX, SYNC_MAX,
+  DIFFICULTY_SPEC, Difficulty, EVENT_CAPACITY, CHUNK_LEN, PLAY_HALF_X, PLAY_Y_MIN, SHIELD_MAX, SIM_HZ, SimMode, SPEED_FLOOR, SYNC_MAX,
   type EventBuffer, type SimState,
 } from '../../../../src/contracts/index';
 import { between } from '../../../../src/core/coords';
@@ -35,6 +35,8 @@ export function copySnap(s: Readonly<SimState>, e: Readonly<EventBuffer>, out: S
 export interface StepContext {
   /** The setting during this step: the floor is 27 when on, 45 when off. */
   reducedMotion: boolean;
+  /** T15. The difficulty set before the first step; its boost speed and ceiling bound speed and y. Omitted, NORMAL. */
+  difficulty?: Difficulty;
 }
 
 /** prev is the state straight before one step, so a command or a warp made before the step is already in it. */
@@ -51,12 +53,13 @@ export function checkStep(prev: Readonly<Snap>, cur: Readonly<Snap>, ctx: Readon
   const floor = ctx.reducedMotion ? SPEED_FLOOR * 0.6 : SPEED_FLOOR;
   if (!Number.isFinite(cur.speed)) return `speed ${cur.speed} is not finite`;
   if (cur.speed < floor) return `speed floor: ${cur.speed} is below ${floor}`;
-  if (cur.speed > SPEED_MAX) return `speed ${cur.speed} is above ${SPEED_MAX}`;
+  const spec = DIFFICULTY_SPEC[ctx.difficulty ?? Difficulty.NORMAL]!;
+  if (cur.speed > spec.boostSpeed) return `speed ${cur.speed} is above ${spec.boostSpeed}`;
   if (cur.stepDist !== cur.speed / SIM_HZ) return `stepDist ${cur.stepDist} is not speed / ${SIM_HZ}: dt was scaled`;
   if (Math.abs(moved - cur.stepDist) > 1e-9) return `travel moved ${moved}, not stepDist ${cur.stepDist}`;
 
   if (!(Math.abs(cur.x) <= PLAY_HALF_X)) return `x ${cur.x} is outside the play box or not finite`;
-  if (!(cur.y >= PLAY_Y_MIN && cur.y <= PLAY_Y_MAX)) return `y ${cur.y} is outside the play box or not finite`;
+  if (!(cur.y >= PLAY_Y_MIN && cur.y <= spec.yMax)) return `y ${cur.y} is outside the play box or not finite`;
   if (!Object.is(cur.prevX, prev.x)) return `prevX ${cur.prevX} is not the previous x ${prev.x}`;
   if (!Object.is(cur.prevY, prev.y)) return `prevY ${cur.prevY} is not the previous y ${prev.y}`;
 

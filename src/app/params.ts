@@ -1,5 +1,5 @@
 // The URL switches, read here and nowhere else (plan section 4). Pure: the caller passes the search string and a warn.
-import { DEFAULT_SEED, type Tier } from '../contracts/index';
+import { DEFAULT_SEED, DIFFICULTY_NAMES, Difficulty, type Tier } from '../contracts/index';
 
 export interface AppParams {
   readonly seed: number;
@@ -13,6 +13,12 @@ export interface AppParams {
   readonly crt: boolean | null;
   /** T05 amendment SH. ?shatter=0|1: a taken shard leaves a burst. True, except under ?harness with no ?shatter, where it is false. */
   readonly shatter: boolean;
+  /**
+   * T15. ?difficulty=easy|normal|hard forces the difficulty over the player's choice. null: the player's choice, which is
+   * NORMAL on a fresh store, so a harness run in a fresh browser context measures NORMAL without a force (unlike ?crt,
+   * whose fresh default is on), and the title's DIFFICULTY row stays testable end to end.
+   */
+  readonly difficulty: Difficulty | null;
 }
 
 export const HARNESS_PERIOD = 1024;
@@ -70,5 +76,13 @@ export function parseParams(search: string, warn: (msg: string) => void = (m) =>
     else warn(`MV: ?shatter=${rawShatter} must be 0 or 1; ignored`);
   }
 
-  return { seed, harness, period, tier, crt, shatter };
+  let difficulty: Difficulty | null = null;
+  const rawDifficulty = q.get('difficulty');
+  if (rawDifficulty !== null) {
+    const i = (DIFFICULTY_NAMES as readonly string[]).indexOf(rawDifficulty);
+    if (i >= 0) difficulty = i as Difficulty;
+    else warn(`MV: ?difficulty=${rawDifficulty} must be easy, normal or hard; ignored`);
+  }
+
+  return { seed, harness, period, tier, crt, shatter, difficulty };
 }

@@ -3,11 +3,11 @@
 // every hazard (T02's autopilot depends on it). Hazard rates live here, not in biomes.ts: section 12 does not give them to T11.
 // Hot path: hash draws reach the body through the D register, so no double crosses a non-inlined call.
 import {
-  Biome, CHUNK_LEN, ITEM_SPEC, ITEM_STRIDE, ItemField, ItemKind, ZONE_CHUNKS, ZONE_FADE_CHUNKS,
+  Biome, CHUNK_LEN, Difficulty, ITEM_SPEC, ITEM_STRIDE, ItemField, ItemKind, ZONE_CHUNKS, ZONE_FADE_CHUNKS,
   type ItemRow,
 } from '../contracts/index';
 import { drawInto } from './draws';
-import { laneHeightPair, laneNodePair } from './lanes';
+import { LANE_SPEC, laneHeightPair, laneNodePair } from './lanes';
 import { DIFFICULTY_CAP_ZONE, floorMod, type Zones } from './zones';
 
 const TAU = 2 * Math.PI;
@@ -38,7 +38,16 @@ const SPIKE_SPREAD = 12;
 const SPIKE_X_MAX = 38;
 const SPIKE_MIN_Z_AFTER_GATE = 16;
 const FENCE_RADIUS = 42;
-const FENCE_LANE_MAX = 28;
+/**
+ * T15. Per difficulty: hazards scales the expected count of every hazard kind (spike, fence, drone, traffic), and fenceLaneMax
+ * bounds a fence gap's centre, which must reach the lane wherever it goes. NORMAL's row is the values from before T15.
+ */
+interface ItemDifficulty { readonly hazards: number; readonly fenceLaneMax: number }
+const ITEM_DIFFICULTY: readonly ItemDifficulty[] = [
+  { hazards: 0.5, fenceLaneMax: 28 },   // EASY
+  { hazards: 1, fenceLaneMax: 28 },     // NORMAL
+  { hazards: 1, fenceLaneMax: 34 },     // HARD: the lane reaches 34
+];
 const FENCE_MIN_GAP = 24;
 const FENCE_Z_BEFORE_GATE = 32;
 const DRONE_RADIUS = 2.5;
@@ -89,7 +98,12 @@ const lanePair = laneNodePair;
 const heightPair = laneHeightPair;
 
 
-export function createItems(seed: number, periodChunks: number, zones: Zones): (chunk: number, out: ItemRow) => void {
+export function createItems(
+  seed: number, periodChunks: number, zones: Zones, difficulty: Difficulty = Difficulty.NORMAL,
+): (chunk: number, out: ItemRow) => void {
+  const laneSpec = LANE_SPEC[difficulty]!;
+  const hz = ITEM_DIFFICULTY[difficulty]!.hazards;
+  const fenceLaneMax = ITEM_DIFFICULTY[difficulty]!.fenceLaneMax;
   const D = new Float64Array(8);
   const G = new Float64Array(9);
   // Registers: reduced chunk, zone, node, and the chunk after this one.
@@ -99,8 +113,8 @@ export function createItems(seed: number, periodChunks: number, zones: Zones): (
 
   function lanesAt(): void {
     G[0] = C[2]!;
-    lanePair(seed, G);
-    heightPair(seed, G);
+    lanePair(seed, G, laneSpec);
+    heightPair(seed, G, laneSpec);
   }
   function biomesOf(): void {
     const z = C[1]!;
@@ -182,7 +196,7 @@ export function createItems(seed: number, periodChunks: number, zones: Zones): (
     {
       const salt = BASE_SALT + K_SPIKE;
       draw(seed, C, 0, salt, 0, D, 0, 1);
-      let n = Math.floor(0.4 + 1.6 * d + D[0]!);
+      let n = Math.floor(hz * (0.4 + 1.6 * d) + D[0]!);
       if (n > SPIKE_CAP) n = SPIKE_CAP;
       const lo = archHere ? SPIKE_MIN_Z_AFTER_GATE : 0;
       for (let i = 0; i < n; i++) {
@@ -191,10 +205,14 @@ export function createItems(seed: number, periodChunks: number, zones: Zones): (
         const t = (zBase + z) / NODE_SPAN;
         const lane = g0 + dg * (t * t * (3 - 2 * t));
         const side = Math.abs(lane) >= 10 ? (lane > 0 ? 1 : -1) : (D[1]! < 0.5 ? -1 : 1);
-        const raw = lane + side * (SPIKE_CLEAR + D[2]! * SPIKE_SPREAD);
+        const off = SPIKE_CLEAR + D[2]! * SPIKE_SPREAD;
+        let sx = Math.max(Math.min(lane + side * off, SPIKE_X_MAX), -SPIKE_X_MAX);
+        // T15: HARD's lane reaches 34, where the window's clamp can pull an outer spike onto it, so that spike goes on the
+        // inner side. NORMAL's lane stops at 26, 12 u inside the clamp, so this never fires there.
+        if (Math.abs(sx - lane) < SPIKE_CLEAR) sx = lane - side * off;
         const o = w * STRIDE;
         data[o + I_KIND] = K_SPIKE;
-        data[o + I_X] = Math.max(Math.min(raw, SPIKE_X_MAX), -SPIKE_X_MAX);
+        data[o + I_X] = sx;
         data[o + I_Y] = SPIKE_RADIUS;
         data[o + I_Z] = z;
         data[o + I_RADIUS] = SPIKE_RADIUS;
@@ -209,7 +227,7 @@ export function createItems(seed: number, periodChunks: number, zones: Zones): (
     if (!archHere) {
       const salt = BASE_SALT + K_FENCE;
       draw(seed, C, 0, salt, 0, D, 0, 1);
-      let n = Math.floor(0.15 + 0.35 * d + D[0]!);
+      let n = Math.floor(hz * (0.15 + 0.35 * d) + D[0]!);
       if (n > FENCE_CAP) n = FENCE_CAP;
       if (n > 0) {
         C[3] = periodChunks > 0 ? floorMod(c + 1, periodChunks) : c + 1;
@@ -227,7 +245,7 @@ export function createItems(seed: number, periodChunks: number, zones: Zones): (
           data[o + I_Y] = ROAD_Y;
           data[o + I_Z] = z;
           data[o + I_RADIUS] = FENCE_RADIUS;
-          data[o + I_A] = Math.max(Math.min(lane, FENCE_LANE_MAX), -FENCE_LANE_MAX);
+          data[o + I_A] = Math.max(Math.min(lane, fenceLaneMax), -fenceLaneMax);
           data[o + I_B] = halfGap;
           data[o + I_SEED] = Math.min(D[1]!, UNIT_MAX);
           w++;
@@ -239,7 +257,7 @@ export function createItems(seed: number, periodChunks: number, zones: Zones): (
     {
       const salt = BASE_SALT + K_DRONE;
       draw(seed, C, 0, salt, 0, D, 0, 1);
-      let n = Math.floor(0.2 + 1.2 * d + D[0]!);
+      let n = Math.floor(hz * (0.2 + 1.2 * d) + D[0]!);
       if (n > DRONE_CAP) n = DRONE_CAP;
       for (let i = 0; i < n; i++) {
         draw(seed, C, 0, salt, 8 + i * 8, D, 0, 6);
@@ -271,8 +289,8 @@ export function createItems(seed: number, periodChunks: number, zones: Zones): (
       const zoneT = (c - zi * ZONE + 0.5 - FADE_START) / FADE;
       const ft = zoneT <= 0 ? 0 : zoneT >= 1 ? 1 : zoneT;
       const m = ft * ft * (3 - 2 * ft);
-      const wA = zoneMemo[1] === BOULEVARD ? 1.5 + 1.5 * d : 0.3 + 0.7 * d;
-      const wB = zoneMemo[2] === BOULEVARD ? 1.5 + 1.5 * d : 0.3 + 0.7 * d;
+      const wA = hz * (zoneMemo[1] === BOULEVARD ? 1.5 + 1.5 * d : 0.3 + 0.7 * d);
+      const wB = hz * (zoneMemo[2] === BOULEVARD ? 1.5 + 1.5 * d : 0.3 + 0.7 * d);
       draw(seed, C, 0, salt, 0, D, 0, 1);
       let n = Math.floor(wA + (wB - wA) * m + D[0]!);
       if (n > TRAFFIC_CAP) n = TRAFFIC_CAP;

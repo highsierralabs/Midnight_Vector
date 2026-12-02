@@ -30,9 +30,10 @@ export function createOverrides(): Overrides {
 }
 
 /** Shared with lifecycle.ts. tierHeld: a tier change arrived while the context was lost, applied once it is live. */
-export interface LoopFlags { contextOk: boolean; restorePending: boolean; tierHeld: boolean }
+/** rebuildPending (T15): the item rows changed under the layers without a warp, so the next draw rebuilds them all. */
+export interface LoopFlags { contextOk: boolean; restorePending: boolean; tierHeld: boolean; rebuildPending: boolean }
 export function createFlags(): LoopFlags {
-  return { contextOk: true, restorePending: false, tierHeld: false };
+  return { contextOk: true, restorePending: false, tierHeld: false, rebuildPending: false };
 }
 
 export interface LoopCounters { frames: number; rendered: number; rebuilds: number; restores: number; resizes: number }
@@ -218,9 +219,10 @@ export function createLoop(d: LoopDeps): Loop {
       const moved = between(view.cam, lastDrawn);
       jumped = moved < 0 || moved > CHUNK_LEN;
     }
-    if (jumped || state.warpSerial !== st.lastWarp || flags.restorePending) {
+    if (jumped || state.warpSerial !== st.lastWarp || flags.restorePending || flags.rebuildPending) {
       rebuildAll();
       flags.restorePending = false;
+      flags.rebuildPending = false;
     }
     const layers = d.layers;
     for (let i = 0; i < layers.length; i++) layers[i]!.frame(view);

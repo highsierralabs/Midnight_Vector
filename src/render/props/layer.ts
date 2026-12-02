@@ -7,7 +7,7 @@ import {
   BufferAttribute, BufferGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type ShaderMaterial, type WebGLRenderer,
 } from 'three';
 import {
-  Archetype, Ev, ItemKind, ROW_MOD, SHIP_FORWARD, SimMode,
+  Archetype, Difficulty, Ev, ItemKind, ROW_MOD, SHIP_FORWARD, SimMode,
   type LayerName, type QualityProfile, type RenderContext, type RenderLayer, type FrameView,
 } from '../../contracts/index';
 import { COCKPIT_REF_ASPECT } from '../../core/cockpit';
@@ -19,7 +19,7 @@ import {
 } from './burst';
 import { DensityMachine, ringClamp, ringFilter, ringModulus, type DensityPhase } from './density';
 import { createFeeder, type Feeder } from './feeder';
-import { ITEM_DEFS } from './items';
+import { FENCE_SCALE, ITEM_DEFS } from './items';
 import {
   burstMaterial, createBurstUniforms, type BurstUniforms,
   cockpitMaterial, createCockpitUniforms, type CockpitUniforms,
@@ -356,6 +356,8 @@ export function createPropsLayer(o: PropsLayerOptions = {}): RenderLayer & { rea
       const tick = v.tick;
       drawsSinceFlush = 0;
       layerU.uReduced.value = v.reducedMotion ? 1 : 0;
+      // T15: a fence hits at any height, so it is drawn over the ship's ceiling in every difficulty.
+      layerU.uFenceScale.value = FENCE_SCALE[v.difficulty ?? Difficulty.NORMAL]!;
       // A pixel's size at a depth, for thin parts drawn at least a pixel wide (D-002). A plain property read: no allocation.
       if (ctx) layerU.uViewH.value = Math.max(1, ctx.renderer.getContext().drawingBufferHeight);
 

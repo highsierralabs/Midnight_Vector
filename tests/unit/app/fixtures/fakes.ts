@@ -122,6 +122,7 @@ export function createFakeSim(r: Rec): FakeSim {
       return true;
     },
     setReducedMotion(on) { reduced.push(on); },
+    setDifficulty(d) { rec(r, `setDifficulty:${d}`); },
     forceSignalLost() {
       if (state.mode === SimMode.PLAY) state.mode = SimMode.SIGNAL_LOST;
     },

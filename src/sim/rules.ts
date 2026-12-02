@@ -1,7 +1,7 @@
 // Speed, boost, scoring, shields and mode transitions (section 7.1, section 7.2). Rules never read the event buffer,
 // so a full buffer drops events and changes no rule.
 import {
-  Ev, EVENT_CAPACITY, SIM_HZ, SimMode, SPEED_CRUISE, SPEED_MAX, SHIP_FORWARD,
+  Ev, EVENT_CAPACITY, PLAY_Y_MAX, SIM_HZ, SimMode, SPEED_CRUISE, SPEED_MAX, SHIP_FORWARD,
   type ControlFrame, type EventBuffer, type ItemRow, type SimCommand, type SimState,
 } from '../contracts/index';
 import { travelMod } from '../core/coords';
@@ -55,12 +55,16 @@ export interface SimPrivate {
   /** The current or last SIGNAL_LOST came from live play, so it is the player's and its boundaries are graded (DI-94). */
   lossLive: boolean;
   zoneChanged: boolean;
+  /** T15. DIFFICULTY_SPEC's boost target and ceiling for the difficulty in force; NORMAL's are SPEED_MAX and PLAY_Y_MAX. */
+  boostSpeed: number;
+  yMax: number;
 }
 
 export function createPrivate(): SimPrivate {
   return {
     vx: 0, vy: 0, speedBase: SPEED_CRUISE, scale: 1, boostActive: false, boostReported: false,
     boostLocked: false, boostHeldPrev: false, boostPressTick: -1e9, lastHitTick: -1e9, ghostUntil: 0, signalLostUntil: 0, lastHumanTick: 0, lossLive: false, zoneChanged: false,
+    boostSpeed: SPEED_MAX, yMax: PLAY_Y_MAX,
   };
 }
 
@@ -129,7 +133,7 @@ export function resolveBoost(s: Readonly<SimState>, p: SimPrivate, c: Readonly<C
 /** Writes s.speed. The last line lands a NaN on the floor, so the floor holds whatever came before it. */
 export function updateSpeed(s: SimState, p: SimPrivate, t: Tuning, ticks: DerivedTicks): void {
   const scale = p.scale;
-  const target = (p.boostActive ? SPEED_MAX : SPEED_CRUISE) * scale;
+  const target = (p.boostActive ? p.boostSpeed : SPEED_CRUISE) * scale;
   const delta = target - p.speedBase;
   const up = t.SPEED_ACCEL * DT;
   const down = t.SPEED_DECEL * DT;

@@ -1,6 +1,6 @@
 // The only export of this module (section 3.2). Wires the parts. Panels follow only sim.mode, sim.autopilot and the
 // context-lost flag, and timers use v.tick, so a scripted frame reproduces any state.
-import { CamMode, Ev, SimMode, type CreateUi, type FatalReason, type FrameView, type UiCommands } from '../contracts/index';
+import { CamMode, Difficulty, Ev, SimMode, type CreateUi, type FatalReason, type FrameView, type UiCommands } from '../contracts/index';
 import { COCKPIT_SLOTS, cockpitUnit } from '../core/cockpit';
 import { buildDom, type UiDom } from './dom';
 import { showFatalPage } from './fatal';
@@ -16,7 +16,9 @@ import { createPopups, type Popups } from './popups';
 import { ROTATE_QUERY, gateHolds, gateParks } from './rotate';
 import { createRunMeter } from './run';
 import { createAttrSlot, createGate, type Gate, type Slot } from './slots';
-import { CAM_NAMES, createBestsTracker, loadSettings, type BestsTracker, type StoreLike } from './storage';
+import {
+  BESTS_KEYS, BESTS_MIN_TICKS, CAM_NAMES, createBestsTracker, loadSettings, saveSettings, type BestsTracker, type StoreLike,
+} from './storage';
 import { ensureStyle } from './style';
 import { createTitle, type Title } from './title';
 import { MODE_NAMES, Panel, buildViewTable, deriveView, hudHidden, hudInert, menuHidden } from './view';
@@ -123,7 +125,9 @@ const pageStore: StoreLike = {
 };
 
 interface Parts {
-  dom: UiDom; hud: Hud; menu: Menu; overlays: Overlays; popups: Popups; title: Title; palette: PaletteWriter; bests: BestsTracker;
+  dom: UiDom; hud: Hud; menu: Menu; overlays: Overlays; popups: Popups; title: Title; palette: PaletteWriter;
+  /** T15: one tracker per difficulty, indexed by Difficulty; the frame's difficulty picks the one that records and shows. */
+  bests: readonly BestsTracker[];
   panelGate: Gate; viewTable: readonly string[]; modeAttr: Slot; reducedAttr: Slot; camAttr: Slot; dashAttr: Slot; reach: Reach; cmd: UiCommands;
 }
 
@@ -135,6 +139,8 @@ export const createUi: CreateUi = () => {
   let lastTick = 0;
   let demoExitTick = -1;
   let shownMask: number = Panel.TITLE;
+  /** T15: the difficulty the title's row and BEST last showed. */
+  let shownDifficulty: Difficulty = Difficulty.NORMAL;
   /** A keyboard moved focus last, rather than a pointer, so the menu's focus shows its ring (A24). Set at mount. */
   let keyboardFocus = true;
   // DEMO can run for hours, so a run's distance does not start at chunk 0, and it counts only while score does (DI-61).
@@ -186,7 +192,11 @@ export const createUi: CreateUi = () => {
     // In the same task as the tree, so no frame draws the warm HUD or menu while they are still reachable.
     const reach = createReach(dom);
     reach.write(Panel.TITLE);
-    const bests = createBestsTracker(pageStore);
+    const bests: readonly BestsTracker[] = [
+      createBestsTracker(pageStore, BESTS_MIN_TICKS, BESTS_KEYS[Difficulty.EASY]!),
+      createBestsTracker(pageStore, BESTS_MIN_TICKS, BESTS_KEYS[Difficulty.NORMAL]!),
+      createBestsTracker(pageStore, BESTS_MIN_TICKS, BESTS_KEYS[Difficulty.HARD]!),
+    ];
 
     // Amendment SS: the title's rows follow a setting changed from the CRUISE card or by the C key. Set once the title exists.
     let showSetup = (): void => { /* before the title is built */ };
@@ -215,12 +225,21 @@ export const createUi: CreateUi = () => {
 
     // Amendment SS: the title's FULL SCREEN buttons ask through the box's own path, bound just below.
     let askFullscreen: (on: boolean) => void = () => { /* before wireFullscreen */ };
-    const title = createTitle(dom, bests.current, {
+    const title = createTitle(dom, bests[settings.difficulty]!.current, {
       launch: tryLaunch,
       cam(m) { menu.chooseCam(m); },
       hud(hide) { menu.chooseHud(hide); },
       crt(on) { menu.chooseCrt(on); },
       track(t) { menu.chooseTrack(t); },
+      // T15: the title only, so a run keeps the difficulty it launched with. The app applies it in DEMO and ignores it after.
+      difficulty(d) {
+        if (lastMode !== SimMode.DEMO || fatal) return;
+        if (settings.difficulty !== d) {
+          settings.difficulty = d;
+          saveSettings(pageStore, settings);
+        }
+        cmd.setDifficulty(d);
+      },
       fullscreen(on) { askFullscreen(on); },
     });
     showSetup = () => { title.show(settings); };
@@ -273,7 +292,7 @@ export const createUi: CreateUi = () => {
     });
     window.addEventListener('pointerdown', () => { title.noteActivity(); }, { passive: true });
     window.addEventListener('pointermove', () => { title.noteActivity(); }, { passive: true });
-    window.addEventListener('pagehide', () => { bests.flush(); });
+    window.addEventListener('pagehide', () => { for (const b of bests) b.flush(); });
     media.addEventListener('change', (e) => { menu.osReducedChanged(e.matches); });
 
     parts = {
@@ -298,6 +317,11 @@ export const createUi: CreateUi = () => {
     cmd.setCrt(settings.crt);
     // Amendment MS: the stored soundtrack, before any audio exists, so the first bar is already the chosen one.
     cmd.setMusicTrack(settings.track);
+    // T15: the stored difficulty, while the sim is still in DEMO. The row shows the stored choice until the first frame says
+    // which difficulty is in force, which ?difficulty can force over it.
+    shownDifficulty = settings.difficulty;
+    title.showDifficulty(shownDifficulty, bests[shownDifficulty]!.current);
+    cmd.setDifficulty(settings.difficulty);
 
     // On a touch screen nobody asked for focus, and the ring only doubled the button's edge (V1-T08). Focus is still
     // there for Enter and a screen reader, and the ring returns as soon as a keyboard moves it.
@@ -351,6 +375,12 @@ export const createUi: CreateUi = () => {
     }
 
     p.title.frame(tick, mode);
+    const difficulty = v.difficulty ?? Difficulty.NORMAL;
+    const bests = p.bests[difficulty]!;
+    if (difficulty !== shownDifficulty) {
+      shownDifficulty = difficulty;
+      p.title.showDifficulty(difficulty, bests.current);
+    }
     p.modeAttr.set(tick, mode);
     p.reducedAttr.set(tick, v.reducedMotion ? 1 : 0);
     p.camAttr.set(tick, v.camMode);
@@ -378,8 +408,8 @@ export const createUi: CreateUi = () => {
     p.hud.frame(v, run);
     p.popups.frame(v);
     p.overlays.frame(v);
-    p.menu.frame(v, run, p.bests.current);
-    if (mode !== SimMode.DEMO) p.bests.update(tick, s.score, run, s.warpSerial);
+    p.menu.frame(v, run, bests.current);
+    if (mode !== SimMode.DEMO) bests.update(tick, s.score, run, s.warpSerial);
   }
 
   return {
@@ -389,7 +419,7 @@ export const createUi: CreateUi = () => {
     showFatal(reason: FatalReason) {
       if (fatal) return;
       fatal = true;
-      parts?.bests.flush();
+      if (parts) for (const b of parts.bests) b.flush();
       showFatalPage(document, reason);
     },
   };

@@ -7,7 +7,7 @@
 // read has no known number type: `v > LIMIT ? LIMIT : v` allocated 16 B each time it passed v through. Math.min and
 // Math.max are typed and inline, so clamps against such a constant use them.
 import {
-  ITEM_STRIDE, ItemField, ItemKind, PHASE_PERIOD_TICKS, PLAY_HALF_X, PLAY_Y_MAX, PLAY_Y_MIN, SHIP_FORWARD, SIM_HZ, TRAFFIC_FADE,
+  ITEM_STRIDE, ItemField, ItemKind, PHASE_PERIOD_TICKS, PLAY_HALF_X, PLAY_Y_MIN, SHIP_FORWARD, SIM_HZ, TRAFFIC_FADE,
   type ControlFrame, type SimState, type Travel,
 } from '../contracts/index';
 import { between } from '../core/coords';
@@ -30,7 +30,8 @@ export interface Autopilot {
   update(): void;
 }
 
-export function createAutopilot(ring: ItemRing, s: Readonly<SimState>, t: Tuning): Autopilot {
+/** win.yMax is the ship's ceiling in force (T15): DIFFICULTY_SPEC's, read at every replan, so a difficulty change needs no rebuild. */
+export function createAutopilot(ring: ItemRing, s: Readonly<SimState>, t: Tuning, win: Readonly<{ yMax: number }>): Autopilot {
   const maxDigest = t.AP_MAX_DIGEST;
   const dKind = new Int32Array(maxDigest);
   const dTt = new Float64Array(maxDigest);
@@ -218,7 +219,7 @@ export function createAutopilot(ring: ItemRing, s: Readonly<SimState>, t: Tuning
       const gx = dX[gate]!;
       const gy = dY[gate]!;
       for (let iy = -1; iy <= 1; iy++) {
-        const cy = Math.max(PLAY_Y_MIN, Math.min(PLAY_Y_MAX, gy + iy * aperture));
+        const cy = Math.max(PLAY_Y_MIN, Math.min(win.yMax, gy + iy * aperture));
         for (let ix = -2; ix <= 2; ix++) {
           candX[n] = Math.max(-PLAY_HALF_X, Math.min(PLAY_HALF_X, gx + (ix * aperture) / 2));
           candY[n] = cy;
@@ -231,7 +232,7 @@ export function createAutopilot(ring: ItemRing, s: Readonly<SimState>, t: Tuning
       const nx = t.AP_GRID_NX;
       const ny = t.AP_GRID_NY;
       for (let iy = 0; iy < ny; iy++) {
-        const cy = PLAY_Y_MIN + ((PLAY_Y_MAX - PLAY_Y_MIN) * iy) / (ny - 1);
+        const cy = PLAY_Y_MIN + ((win.yMax - PLAY_Y_MIN) * iy) / (ny - 1);
         for (let ix = 0; ix < nx; ix++) {
           candX[n] = -PLAY_HALF_X + (2 * PLAY_HALF_X * ix) / (nx - 1);
           candY[n] = cy;
@@ -275,7 +276,7 @@ export function createAutopilot(ring: ItemRing, s: Readonly<SimState>, t: Tuning
       m.targetX += (goalX - m.targetX) * targetK;
       m.targetY += (goalY - m.targetY) * targetK;
       control.moveX = m.targetX / PLAY_HALF_X;
-      control.moveY = ((m.targetY - PLAY_Y_MIN) / (PLAY_Y_MAX - PLAY_Y_MIN)) * 2 - 1;
+      control.moveY = ((m.targetY - PLAY_Y_MIN) / (win.yMax - PLAY_Y_MIN)) * 2 - 1;
     },
   };
 }

@@ -2,8 +2,8 @@
 // structural here as section 3.3 makes it structural in the loop. A world that throws is not caught: travel has already
 // risen, and the exception reaches section 3.3's catch rather than hiding a defect.
 import {
-  Ev, PLAY_HALF_X, PLAY_Y_MAX, PLAY_Y_MIN, SIM_HZ, SimMode, SPEED_CRUISE,
-  type ControlFrame, type ItemRow, type Sim, type SimCommand, type SimState, type Travel, type WorldSource,
+  DIFFICULTY_SPEC, Ev, PLAY_HALF_X, PLAY_Y_MIN, SIM_HZ, SimMode, SPEED_CRUISE,
+  type ControlFrame, type Difficulty, type ItemRow, type Sim, type SimCommand, type SimState, type Travel, type WorldSource,
 } from '../contracts/index';
 import { createEventBuffer, createZoneState } from '../core/alloc';
 import { advance, canWarp } from '../core/coords';
@@ -59,7 +59,7 @@ export function createSimInternal(world: WorldSource, t: Tuning, probe?: SimProb
   const o = createObjectives();
   const ticks = deriveTicks(t);
   const ring = createItemRing(world, t);
-  const pilot = createAutopilot(ring, state, t);
+  const pilot = createAutopilot(ring, state, t, p);
   const rules: RuleContext = { s: state, p, o, events, t, ticks, pilot };
 
   ring.fillAll(travel.chunk);
@@ -92,7 +92,7 @@ export function createSimInternal(world: WorldSource, t: Tuning, probe?: SimProb
     let wantVy: number;
     if (c.absolute) {
       const toX = (mx * PLAY_HALF_X - state.x) * gain;
-      const toY = (PLAY_Y_MIN + ((my + 1) / 2) * (PLAY_Y_MAX - PLAY_Y_MIN) - state.y) * gain;
+      const toY = (PLAY_Y_MIN + ((my + 1) / 2) * (p.yMax - PLAY_Y_MIN) - state.y) * gain;
       // Math.min and max, not a conditional: see the note on hot paths in autopilot.ts.
       wantVx = Math.max(-rateX, Math.min(rateX, toX));
       wantVy = Math.max(-rateY, Math.min(rateY, toY));
@@ -113,8 +113,8 @@ export function createSimInternal(world: WorldSource, t: Tuning, probe?: SimProb
     } else {
       state.x = nx;
     }
-    if (ny >= PLAY_Y_MAX) {
-      state.y = PLAY_Y_MAX;
+    if (ny >= p.yMax) {
+      state.y = p.yMax;
       p.vy = 0;
     } else if (ny <= PLAY_Y_MIN) {
       state.y = PLAY_Y_MIN;
@@ -209,6 +209,19 @@ export function createSimInternal(world: WorldSource, t: Tuning, probe?: SimProb
     },
     forceSignalLost(): void {
       enterForcedLoss(rules);
+    },
+    setDifficulty(d: Difficulty): void {
+      const spec = DIFFICULTY_SPEC[d];
+      if (state.mode !== SimMode.DEMO || spec === undefined) return;
+      p.boostSpeed = spec.boostSpeed;
+      p.yMax = spec.yMax;
+      if (state.y > p.yMax) {
+        state.y = p.yMax;
+        state.prevY = p.yMax;
+        p.vy = 0;
+      }
+      // The rows ahead and behind now come from the new world; zones, props and terrain do not depend on difficulty.
+      ring.fillAll(travel.chunk);
     },
   };
 }

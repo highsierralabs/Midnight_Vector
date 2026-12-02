@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CamMode, MusicTrack } from '../../../src/contracts/index';
+import { CamMode, Difficulty, MusicTrack } from '../../../src/contracts/index';
 import {
-  BESTS_KEY, CAM_NAMES, SETTINGS_KEY, TRACK_NAMES, createBestsTracker, defaultSettings, loadBests, loadSettings, nextCam, nextTrack, saveSettings, shouldRecord,
+  BESTS_KEY, BESTS_KEYS, CAM_NAMES, SETTINGS_KEY, TRACK_NAMES, createBestsTracker, defaultSettings, loadBests, loadSettings, nextCam, nextTrack, saveSettings, shouldRecord,
   type StoreLike,
 } from '../../../src/ui/storage';
 
@@ -22,26 +22,27 @@ const throwing: StoreLike = {
 
 describe('settings', () => {
   it('defaults when nothing is stored', () => {
-    expect(loadSettings(memory())).toEqual({ music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE });
+    expect(loadSettings(memory())).toEqual({ music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE, difficulty: Difficulty.NORMAL });
   });
 
   it('round trips', () => {
     const s = memory();
-    const v = { music: 0.25, sfx: 0.5, muted: true, quality: 2 as const, reduced: false, hideHud: true, cam: CamMode.NOSE, crt: false, track: MusicTrack.DARKSYNTH };
+    const v = { music: 0.25, sfx: 0.5, muted: true, quality: 2 as const, reduced: false, hideHud: true, cam: CamMode.NOSE, crt: false, track: MusicTrack.DARKSYNTH, difficulty: Difficulty.HARD };
     saveSettings(s, v);
     expect(loadSettings(s)).toEqual(v);
     // T13: the camera is stored by name. Amendment MS: so is the soundtrack.
-    expect(JSON.parse(s.data.get(SETTINGS_KEY)!)).toEqual({ ...v, cam: 'nose', track: 'darksynth' });
+    // T15: and the difficulty.
+    expect(JSON.parse(s.data.get(SETTINGS_KEY)!)).toEqual({ ...v, cam: 'nose', track: 'darksynth', difficulty: 'hard' });
   });
 
   // Amendment FH, A28: hideHud is additive, so a store written before FH loads with the HUD shown (FH-15).
   it('U1: the exact pre-FH string loads with hideHud false', () => {
     const s = memory();
     s.data.set(SETTINGS_KEY, '{"music":0.8,"sfx":0.8,"muted":false,"quality":"auto","reduced":null}');
-    expect(loadSettings(s)).toEqual({ music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE });
+    expect(loadSettings(s)).toEqual({ music: 0.8, sfx: 0.8, muted: false, quality: 'auto', reduced: null, hideHud: false, cam: CamMode.CHASE, crt: true, track: MusicTrack.SYNTHWAVE, difficulty: Difficulty.NORMAL });
   });
 
-  it('U2: a non-boolean hideHud loads false, and the saved object has exactly nine keys (six before T13, seven before T14, eight before MS)', () => {
+  it('U2: a non-boolean hideHud loads false, and the saved object has exactly ten keys (six before T13, seven before T14, eight before MS, nine before T15)', () => {
     for (const bad of ['"yes"', '1', 'null']) {
       const s = memory();
       s.data.set(SETTINGS_KEY, `{"hideHud":${bad}}`);
@@ -50,7 +51,7 @@ describe('settings', () => {
     const s = memory();
     saveSettings(s, { ...defaultSettings(), hideHud: true });
     const saved = JSON.parse(s.data.get(SETTINGS_KEY)!) as Record<string, unknown>;
-    expect(Object.keys(saved).sort()).toEqual(['cam', 'crt', 'hideHud', 'music', 'muted', 'quality', 'reduced', 'sfx', 'track']);
+    expect(Object.keys(saved).sort()).toEqual(['cam', 'crt', 'difficulty', 'hideHud', 'music', 'muted', 'quality', 'reduced', 'sfx', 'track']);
     expect(saved['hideHud']).toBe(true);
   });
 
@@ -235,5 +236,40 @@ describe('bests', () => {
     t.update(5000, 1, [0], 0);
     t.update(10, 2, [0], 0);
     expect(s.sets).toBe(2);
+  });
+});
+
+
+describe('T15 difficulty setting and bests', () => {
+  it('a store from before T15, and an unknown name, load NORMAL; each name loads its own', () => {
+    const s = memory();
+    s.data.set(SETTINGS_KEY, '{"music":0.8,"sfx":0.8,"muted":false,"quality":"auto","reduced":null,"hideHud":false,"cam":"chase","crt":true,"track":"synthwave"}');
+    expect(loadSettings(s).difficulty).toBe(Difficulty.NORMAL);
+    for (const [name, d] of [['easy', Difficulty.EASY], ['normal', Difficulty.NORMAL], ['hard', Difficulty.HARD], ['HARD', Difficulty.NORMAL], [2, Difficulty.NORMAL]] as const) {
+      s.data.set(SETTINGS_KEY, JSON.stringify({ difficulty: name }));
+      expect(loadSettings(s).difficulty, String(name)).toBe(d);
+    }
+  });
+
+  it('NORMAL keeps the pre-T15 bests key, so the old records are NORMAL\'s; EASY and HARD have their own', () => {
+    expect(BESTS_KEYS[Difficulty.NORMAL]).toBe(BESTS_KEY);
+    expect(BESTS_KEY).toBe('mv.bests.v1');
+    expect(new Set(BESTS_KEYS).size).toBe(3);
+    const s = memory();
+    s.data.set(BESTS_KEY, '{"score":12345,"km":6.5}');
+    expect(loadBests(s, BESTS_KEYS[Difficulty.NORMAL]!)).toEqual({ score: 12345, km: 6.5 });
+    expect(loadBests(s, BESTS_KEYS[Difficulty.EASY]!)).toEqual({ score: 0, km: 0 });
+    expect(loadBests(s, BESTS_KEYS[Difficulty.HARD]!)).toEqual({ score: 0, km: 0 });
+  });
+
+  it('a HARD tracker raises and writes only HARD\'s record', () => {
+    const s = memory();
+    s.data.set(BESTS_KEY, '{"score":100,"km":1}');
+    const hard = createBestsTracker(s, 0, BESTS_KEYS[Difficulty.HARD]!);
+    hard.update(1, 5000, [3000], 0);
+    hard.flush();
+    expect(JSON.parse(s.data.get(BESTS_KEYS[Difficulty.HARD]!)!)).toEqual({ score: 5000, km: 3 });
+    expect(JSON.parse(s.data.get(BESTS_KEY)!)).toEqual({ score: 100, km: 1 });
+    expect(s.data.has(BESTS_KEYS[Difficulty.EASY]!)).toBe(false);
   });
 });

@@ -35,7 +35,7 @@ describe('start state', () => {
 
   test('createSim exposes only the Sim contract', () => {
     const sim = createSim(emptyWorld());
-    expect(Object.keys(sim).sort()).toEqual(['command', 'events', 'forceSignalLost', 'setReducedMotion', 'state', 'step', 'warpTo']);
+    expect(Object.keys(sim).sort()).toEqual(['command', 'events', 'forceSignalLost', 'setDifficulty', 'setReducedMotion', 'state', 'step', 'warpTo']);
   });
 });
 

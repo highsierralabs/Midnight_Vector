@@ -53,6 +53,23 @@ export const SPEED_FLOOR = 45;
 export const SPEED_CRUISE = 80;
 export const SPEED_MAX = 150;
 
+/**
+ * T15. The player's difficulty, chosen on the title and fixed for a run. NORMAL is the game as it was before T15, exactly.
+ * boostSpeed replaces SPEED_MAX as the boost target, in u/s, before the reduced-motion scale; yMax replaces PLAY_Y_MAX as the
+ * ship's ceiling and the top of the absolute input map. SPEED_MAX and PLAY_Y_MAX keep their values and remain the cosmetic
+ * normalisers, so feel, speed lines, engine glow and wind saturate at SPEED_MAX. T01 holds the lane and hazard tables.
+ */
+export const Difficulty = { EASY: 0, NORMAL: 1, HARD: 2 } as const;
+export type Difficulty = (typeof Difficulty)[keyof typeof Difficulty];
+export const DIFFICULTY_COUNT = 3;
+export const DIFFICULTY_NAMES = ['easy', 'normal', 'hard'] as const;
+export interface DifficultySpec { readonly boostSpeed: number; readonly yMax: number }
+export const DIFFICULTY_SPEC: readonly DifficultySpec[] = [
+  { boostSpeed: SPEED_MAX, yMax: PLAY_Y_MAX },   // EASY
+  { boostSpeed: SPEED_MAX, yMax: PLAY_Y_MAX },   // NORMAL
+  { boostSpeed: 225, yMax: 20 },                 // HARD: boost 50% faster (the operator, after playing 187.5), ceiling 20
+];
+
 export const PHASE_COUNT = 8;
 /** Beat, bar, phrase, then 1 s, 4 s, 16 s, 64 s, 256 s. Integer ticks, so phases are exact. */
 export const PHASE_PERIOD_TICKS = [72, 288, 1152, 120, 480, 1920, 7680, 30720] as const;
@@ -155,7 +172,7 @@ export interface Travel { chunk: number; local: number }
 
 // ---- world ----
 /** createWorld throws RangeError on a non-integer seed, or on a periodChunks that is negative, non-integer or not a multiple of 8. Every function of chunk reduces it first, so k and k + periodChunks * n give identical bytes. */
-export interface WorldOptions { seed: number; periodChunks: number }   // periodChunks 0 = aperiodic
+export interface WorldOptions { seed: number; periodChunks: number; difficulty?: Difficulty }   // periodChunks 0 = aperiodic; difficulty omitted = NORMAL (T15)
 /** §5.1. World seed when no ?seed= is given. It decides the opening, so T11 may retune it under §8. */
 export const DEFAULT_SEED = 155;
 
@@ -264,6 +281,11 @@ export interface Sim {
   setReducedMotion(on: boolean): void;
   /** Harness only. In PLAY, acts as if shields just reached 0; no-op in any other mode. */
   forceSignalLost(): void;
+  /**
+   * T15. From DEMO only, otherwise a silent no-op. Sets the boost speed and ceiling of DIFFICULTY_SPEC[d] and rebuilds its item
+   * rows from the world, which the caller has already pointed at d. Emits no event; leaves tick, mode, score and warpSerial alone.
+   */
+  setDifficulty(d: Difficulty): void;
 }
 
 // ---- feel ----
@@ -322,6 +344,8 @@ export interface FrameView {
   reducedMotion: boolean;
   /** T14. The CRT screen (scanlines, aperture grille, tube corners) is on. Read by the post stack only. */
   crt: boolean;
+  /** T15. The difficulty in force; absent means NORMAL. The props layer reads its ceiling for the fence's height, the UI its bests. */
+  difficulty?: Difficulty;
 }
 
 // ---- rendering ----
@@ -439,6 +463,8 @@ export interface UiCommands {
   setCrt(on: boolean): void;
   /** DS. The soundtrack from now on. Ui.mount calls it at once with the stored choice. */
   setMusicTrack(track: MusicTrack): void;
+  /** T15. The difficulty from now on, honoured only in DEMO; app/ ignores it otherwise. Ui.mount calls it at once with the stored choice. */
+  setDifficulty(d: Difficulty): void;
 }
 export type FatalReason = 'no-webgl2' | 'context-lost-permanent' | 'shader-error' | 'runtime-error';
 /** mount(root): root is an empty element above the canvas, never transformed, and input attaches to the canvas itself. DOM hooks for tests, as data-mv values: title, launch, hud, km, sector, cruise, resume, signal-lost, context-lost, autopilot, reduced, quality, fatal, reload. <html data-mv-mode> is demo, play, cruise or lost. The UI writes no bests once warpSerial is non-zero. */
@@ -461,6 +487,7 @@ export interface HarnessStats {
 /**
  * Real page query, read only by app/. ?harness enables window.__mv. Under it ?period=<n> sets WorldOptions.periodChunks, default 1024, 0 = aperiodic. In any mode, ?seed=<int> overrides DEFAULT_SEED, and ?tier=0..4 sets CreateGovernor.forced with no boot timing. A bad value warns and falls back.
  * T14. In any mode, ?crt=0|1 forces the CRT screen over the player's choice; under ?harness with no ?crt it is forced off, so a gate measures the frame it was drawn for.
+ * T15. In any mode, ?difficulty=easy|normal|hard forces the difficulty over the player's choice. With none it is the player's, NORMAL on a fresh store, so a harness run on a fresh browser context measures NORMAL.
  * The periodic world holds only zones 0 to 10 and jumps at multiples of 1024, so judge no picture across a wrap, and use ?period=0 to reach all 36 palette and biome pairs.
  * Wash-out metrics on final 8-bit RGBA, one meaning for T06, T09 and T11 (§6.7). Near-white: share of pixels with min(r, g, b) > 235. Mean chroma: mean of max - min. Haze lift: mean Rec.709 luma of the frame minus the same frame under forceFeel({ bloomGain: 0 }), whole frame.
  * blackP10: nearest-rank 10th percentile of rounded Rec.709 luma, whole frame. Limits and negative controls are in §6.7.

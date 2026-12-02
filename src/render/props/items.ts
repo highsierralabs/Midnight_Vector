@@ -1,12 +1,18 @@
 // The six playable objects, plus the fence's additive beam. Pure, no three. GATE, SPIKE, DRONE and TRAFFIC are authored to fit
 // radius 1 in (x, y) and scaled by the record's radius, so what you see is what hits you. SHARD draws at a fixed half-size (S-10).
 // FENCE is laid out in the shader from its record, so its mesh holds layout coordinates rather than a shape.
-import { ItemKind, PLAY_Y_MAX } from '../../contracts/index';
+import { DIFFICULTY_SPEC, ItemKind, PLAY_Y_MAX } from '../../contracts/index';
 import { MeshBuilder, type V3 } from './builders';
 import { Look, Motion, type MeshDef } from './archetypes';
 import { bipyramid, loft, rectRing } from './shapes';
 
 const TAU = 2 * Math.PI;
+/**
+ * T15: the fence's height scale per difficulty, indexed by Difficulty: the ceiling + 1 over the PLAY_Y_MAX + 1 the mesh is
+ * built at, and exactly 1 where the ceiling is PLAY_Y_MAX. A table, so the frame reads a number and calls nothing.
+ */
+export const FENCE_SCALE: readonly number[] = DIFFICULTY_SPEC.map((d) => (d.yMax === PLAY_Y_MAX ? 1 : (d.yMax + 1) / (PLAY_Y_MAX + 1)));
+
 export const SHARD_HALF = 1.2;
 
 function buildShard(b: MeshBuilder): void {
