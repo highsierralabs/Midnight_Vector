@@ -6,7 +6,7 @@ owner: T00 executor
 depends_on: []
 owns: [package.json, package-lock.json, tsconfig*.json, vite.config.ts, vitest.config.ts, playwright.config.ts, eslint.config.js, .gitignore, scripts/**, src/contracts/**, src/core/**, src/testing/**, tests/support/**, tests/boundaries/**, tests/unit/core/**, plans/README.md, plans/T00-foundation.md]
 reads: [architecture.md, Agents.md, plans/**]
-updated: 2026-12-01T06:11Z
+updated: 2026-12-02T00:45Z
 ---
 
 ## 1. Purpose
@@ -672,6 +672,14 @@ Remaining in T00's own paths: nothing. `check:task` on a task with no files yet 
 - [x] 2026-12-01T06:11Z **Amendment MT (the soundtrack choice, for T07's amendment DS, DI-129), reopened on the operator's request of 2026-11-30 and closed in the same pass, status `done`.** Additive contract lines, T07's CCR-T07-2: `MusicTrack`, `MUSIC_TRACK_COUNT`, `AudioEngine.setTrack`, `UiCommands.setMusicTrack`, mirrored in `architecture.md` §8.1 (`contracts:check` PASS, 7 files; `src/contracts/index.ts` 522 lines present in order). The three implementers follow in their own plans: T07's engine, T10's `commands.ts` and test fakes, T08's dev page. `architecture.md` §7.2, §7.6 and §13 edited for the operator, recorded as DI-129. Evidence in `plans/T07-audio.md`, amendment DS.
 - [x] 2026-11-18T02:29Z **Amendment OA (O1's accepted red made a gate, for T11, DI-124), by the operator's choice of option 1, opened and closed in the same pass, status `done`.** `architecture.md` §14's art-gate sentence gains the ten accepted pairs, held at their value plus .005, with the 15% rule printed for all thirty. `plans/RECONCILIATION.md` gains DI-124, and DI-118's open-items row says the gate now holds the red. The test change is T11's (its amendment OA). `plans:check` 0 problems.
 
+### Amendment AD, the toolchain's advisories (operator's choice of option 1, DI-130)
+
+- [x] 2026-12-02T00:45Z `package.json`: `eslint` 10.14.0 to 10.16.0 and `typescript-eslint` 8.72.1 to 8.74.0, exact, by `npm install --save-exact` (AD-1). `minimatch` resolves to 11.0.10 alone, past GHSA-g3hv-75wg-m249. `npm audit` then showed `cross-spawn` 7.0.6 under eslint, GHSA-ghv9-86vm-4v8m, critical; `npm update cross-spawn` took the lockfile to 7.1.2 (AD-2). `npm audit`: `found 0 vulnerabilities`.
+- [x] 2026-12-02T00:45Z The whole-repo `npm run check` failed once, as expected: `1 failed | 2166 passed | 2 skipped`, the one failure `pins.test.ts` naming exactly the two moved pins. `tests/boundaries/pins.test.ts`: two expected values (AD-3), then 24 of 24.
+- [x] 2026-12-02T00:45Z `architecture.md` §2 and `Agents.md`'s Never line edited for the operator (DI-130).
+- [x] 2026-12-02T00:45Z Gates on the final tree: `npm ci` exit 0 (`added 140 packages`); `npm run check` exit 0 (126 files, 2167 passed, 2 skipped; glsl 200 files, 0 hits); `plans:check` 15 plans, 0 problems; `contracts:check` PASS, 7 files; `npm run build` exit 0.
+- A first `npm ci` failed with EPERM: four Vite servers left running since 2026-11-26 held rolldown's native module open, and npm had already emptied `node_modules`. The operator had them stopped and left down; the second `npm ci` passed.
+
 ## 10. Surprises and discoveries
 
 All from the 2026-11-05 rehearsal. None of these has run against project code.
@@ -803,6 +811,9 @@ From the VI-gates `test.fail()` repair, on 2026-11-06:
 | **MT-1: `MusicTrack`, `AudioEngine.setTrack` and `UiCommands.setMusicTrack` are additive** | T07's CCR-T07-2, on the operator's request of 2026-11-30. A method added to an interface is additive for its callers; its three implementers were changed in the same pass, so no build was red between | 2026-12-01 | T07 executor, for the operator |
 | **CR-2: `gates.test.ts` pins 15 tasks** | The same lines as VW-3, a consequence of the section 12 row the operator approved | 2026-11-18 | T14 executor, for the operator |
 | **OA-1: §14's O1 sentence names the ten accepted pairs and their .005 margin** | The operator chose to make O1's accepted red (DI-118) a gate instead of a standing failure: "Proceed with option one." The design text must say what the gate now gives up | 2026-11-18 | T00 owner, for the operator |
+| **AD-1: the lint pins move to `eslint` 10.16.0 and `typescript-eslint` 8.74.0, not an `overrides` entry for `minimatch`** | Both releases depend on the fixed `minimatch` 11 themselves, so no package runs against a version outside its own range, and the peer range on `typescript` is unchanged (`<6.1.0`). The operator chose option 1 (DI-130) | 2026-12-01 | T00 owner, for the operator |
+| **AD-2: `cross-spawn` moves to 7.1.2 in the lockfile alone** | It is inside eslint's `^7.0.6`, so `npm update cross-spawn` changes one resolved version and no pin. The operator agreed to fold the critical advisory into the same change | 2026-12-01 | T00 owner, for the operator |
+| **AD-3: `pins.test.ts` names the two new pins** | It asserts the §2 set exactly; the expected values follow §2, and the assertions keep their force | 2026-12-01 | T00 owner, for the operator |
 
 ## 12. Contract change requests
 
@@ -953,6 +964,10 @@ float droneOffset(float amp, float k, float seed, float phase) { return amp * si
 
 `package.json` and the lockfile's root entry now state the MIT licence, and the index lists T12. Nothing T00 provides to other tasks changed. Not verified here: `npm ci` on a fresh clone against the edited lockfile (T12's A7), and what `npm install` would write if it were run.
 
+### Amendment AD
+
+The lint pins are `eslint` 10.16.0 and `typescript-eslint` 8.74.0, and `npm audit` finds 0 vulnerabilities. Nothing T00 provides to other tasks changed, and neither package is in the shipped game. Not verified: that GitHub closes Dependabot alert 1, which happens on its own scan after a push. The second advisory was found only because the first fix was followed by a full `npm audit`: a fix's own check should cover the whole tree, not the one package it set out to move.
+
 ## 14. Revision notes
 
 - 2026-11-05T05:55Z Initial draft. No approved revisions, no absorbed requests.
@@ -973,3 +988,4 @@ float droneOffset(float amp, float k, float seed, float phase) { return amp * si
 - 2026-11-18 **Amendment CR** (the CRT screen, for T14, DI-123): reopened and closed, status `done`. `owns` and `reads` unchanged. Not committed.
 - 2026-12-01T06:11Z **Amendment MT** (the soundtrack choice, for T07's amendment DS, DI-129): reopened and closed, status `done`. `owns` and `reads` unchanged. Not committed.
 - 2026-11-18T02:29Z **Amendment OA** (O1's accepted red, for T11, DI-124): opened and closed, status `done`. `owns` and `reads` unchanged.
+- 2026-12-02T00:45Z **Amendment AD** (the toolchain's advisories, DI-130): opened and closed, status `done`. `owns` and `reads` unchanged. Not committed.

@@ -52,7 +52,7 @@ Some scripts cannot pass at T00, by design. `build` and `preview` need T10's `in
 
 - Edit a path your task does not own (§12), or write code before your plan exists and is approved. T11's pin rule in §12 is the one exception.
 - Install or upgrade packages outside T00. `three` stays below 0.188 and `typescript` below 6.1 because of peer ranges, and runtime dependencies are exactly two (§2).
-- Run `npm audit fix --force`. It downgrades eslint to 9.39.5, and the advisory is dev-only [O].
+- Run `npm audit fix`, with or without `--force`. A fix moves pins, which only T00 does (§2). In November `--force` would have downgraded eslint to 9.39.5 [O]; an advisory is a finding to report.
 - Run `npx playwright install` as a side effect. Tests discover the cached browser (§11.1).
 
 ### Windows

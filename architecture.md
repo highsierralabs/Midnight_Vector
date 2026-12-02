@@ -39,14 +39,14 @@ Pin exact versions in `package.json`, with no `^` or `~`. Versions marked [O] we
 
 | Item | Pin | Why | Rejected alternatives |
 |---|---|---|---|
-| Language | TypeScript **6.0.3** [O], GLSL ES 3.00 | Strict types are what make parallel work against frozen contracts safe | **TypeScript 7.0.2**: `typescript-eslint` 8.72.1 peers `<6.1.0`, so npm fails with ERESOLVE [O] |
+| Language | TypeScript **6.0.3** [O], GLSL ES 3.00 | Strict types are what make parallel work against frozen contracts safe | **TypeScript 7.0.2**: `typescript-eslint` peers `<6.1.0`, so npm fails with ERESOLVE [O on 8.72.1; 8.74.0 has the same peer range] |
 | 3D engine | `three` **0.187.0** [O] | Instancing, `ShaderMaterial`, `DataTexture`, partial uploads, context-loss handling; the source is readable | **WebGPU/TSL**: `postprocessing` is WebGLRenderer-only, and WebGL2 reaches more devices today. **Babylon.js**: no advantage, and all evidence here is on three. **Raw WebGL2**: rebuilds what three already gives |
 | Types | `@types/three` **0.187.0** [O] | Matches the engine | |
 | Post | `postprocessing` **6.39.6** [O] | Merged HDR effect passes, mipmap bloom, MSAA on half-float targets | three's built-in `renderer.setEffects` pipeline: less evidence, no effect merging. three's `examples/jsm` composer: one fullscreen pass per effect, more draws. **SMAA**: see §6.6 |
 | Build | `vite` **8.3.5** [O] | `?raw` GLSL with no plugin, `base:'./'` static output, fast dev server | Webpack and Parcel: nothing gained. `vite-plugin-glsl`: `?raw` plus string concatenation is enough [O] |
 | Unit tests | `vitest` **5.1.0** [O] | Runs in `node`, so pure modules are tested with no browser | jsdom and happy-dom: not needed, since DOM behaviour is tested in Playwright |
 | Browser tests | `playwright` **1.64.1** [O], import from `playwright/test` | Real-GPU and SwiftShader screenshots, `hasTouch`, media emulation, CDP heap sampling | `@playwright/test` as a separate dependency: not needed [O] |
-| Lint | `eslint` **10.14.0**, `typescript-eslint` **8.72.1** [O] | Per-directory `no-restricted-imports` enforces module boundaries | |
+| Lint | `eslint` **10.16.0**, `typescript-eslint` **8.74.0** [O, since 2026-12-01; 10.14.0 and 8.72.1 before, DI-130] | Per-directory `no-restricted-imports` enforces module boundaries | |
 | Node types | `@types/node` **24.19.2** [O: latest 24.x, matching Node 24] | Only for `tests/**` and config files | |
 | Tooling runtime | Node 24.14.1, npm 11.11.0 [O] | Vitest 5.1.0 accepts Node 22.12+, 24 or 26+, and Vite 8.3.5 accepts 20.19+ or 22.12+ [O: `engines`] | |
 
@@ -62,8 +62,8 @@ Deliberately **not** used:
 Compatibility constraints:
 
 - `postprocessing` 6.39.6 peers `three >=0.168.0 <0.188.0`. **Do not move three to 0.188 or later** without a replacement post stack.
-- `typescript-eslint` 8.72.1 peers `typescript >=4.8.4 <6.1.0`. TypeScript stays on 6.0.3.
-- `npm audit` reports a moderate `minimatch` advisory, reached only through the eslint toolchain and never shipped. **Do not run `npm audit fix --force`**: it downgrades eslint to 9.39.5 [O].
+- `typescript-eslint` 8.74.0 peers `typescript >=4.8.4 <6.1.0`. TypeScript stays on 6.0.3.
+- `npm audit` reports 0 vulnerabilities since 2026-12-01 [O] (DI-130). Until then it reported a moderate `minimatch` advisory (GHSA-g3hv-75wg-m249) through the eslint toolchain, which eslint 10.16.0 and `typescript-eslint` 8.74.0 fix by depending on `minimatch` 11, and the lockfile held `cross-spawn` 7.0.6 under eslint, critical on Windows (GHSA-ghv9-86vm-4v8m), now 7.1.2. Both were dev-only and never shipped. **Do not run `npm audit fix`**, with or without `--force`: a fix moves pins, which only T00 does. In November `--force` would have downgraded eslint to 9.39.5 [O].
 - Playwright 1.64.1 wants chromium revision 1248, which is not cached here; revision 1234 is. Tests use discovery (§11.1), never `npx playwright install` as a side effect.
 - Vite 8 replaces `rollupOptions` with `rolldownOptions` and `esbuild` with `oxc`. The old names survive in 8.3.5's types only as `@deprecated` aliases [O]. Use the new names; most blog-era config snippets are stale [from the migration guide].
 

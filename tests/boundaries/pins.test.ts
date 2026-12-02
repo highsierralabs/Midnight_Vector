@@ -8,10 +8,10 @@ const EXPECTED: Record<string, string> = {
   three: '0.187.0',
   '@types/node': '24.19.2',
   '@types/three': '0.187.0',
-  eslint: '10.14.0',
+  eslint: '10.16.0',
   playwright: '1.64.1',
   typescript: '6.0.3',
-  'typescript-eslint': '8.72.1',
+  'typescript-eslint': '8.74.0',
   vite: '8.3.5',
   vitest: '5.1.0',
 };
