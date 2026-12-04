@@ -63,10 +63,21 @@ const gp = (u: number, v: number): readonly [number, number] => [
 ];
 /** From the right wrist toward its elbow, which is below and outside the frame. */
 const ARM: readonly [number, number] = [0.727, -0.687];
+/** Square to ARM, toward the back of the hand. */
+const ACROSS: readonly [number, number] = [-ARM[1], ARM[0]];
 const along = (q: readonly [number, number], d: number): readonly [number, number] => [q[0] + d * ARM[0], q[1] + d * ARM[1]];
-/** The wrist's two ends, where the heel of the hand meets the cuff. */
-const WRIST_HI = gp(0.053, 0.008);
-const WRIST_LO = gp(0.043, -0.034);
+const across = (q: readonly [number, number], d: number): readonly [number, number] => [q[0] + d * ACROSS[0], q[1] + d * ACROSS[1]];
+/** The wrist's middle, and half its width. */
+const WRIST_C = gp(0.046, -0.016);
+const WRIST_HALF = 0.024;
+/** The wrist's two ends, where the heel of the hand meets the cuff: square to the forearm, so the hand goes on in its line. */
+const WRIST_HI = across(WRIST_C, WRIST_HALF);
+const WRIST_LO = across(WRIST_C, -WRIST_HALF);
+/** The cuff's length along the forearm. */
+const CUFF = 0.012;
+/** The elbow's middle, below the frame on the forearm's line, and half the forearm's width there. */
+const ELBOW_C = along(WRIST_C, 0.34);
+const ELBOW_HALF = 0.045;
 /** The four fingers, little finger first: the foot of each, and how far its bend stands inside the grip's inner edge. */
 const FINGER_STEP = 0.016;
 const FINGER_FOOT = -0.042;
@@ -176,7 +187,7 @@ export function buildCockpit(): BuiltMesh {
   }
 
   // Forearms: the elbow end stays, below and outside the frame, and the wrist end moves with the wheel, inside the cuff.
-  pair(b, [[0.36, -0.1], [0.5, -0.06], along(WRIST_HI, 0.007), along(WRIST_LO, 0.007)], { part: P.SLEEVE, edges: 10, param: [0, 0, 1, 1] });
+  pair(b, [across(ELBOW_C, -ELBOW_HALF), across(ELBOW_C, ELBOW_HALF), along(WRIST_HI, CUFF / 2), along(WRIST_LO, CUFF / 2)], { part: P.SLEEVE, edges: 10, param: [0, 0, 1, 1] });
 
   // Gloves, as the pilot sees a fist on an upright grip (the operator's reference photos, plans/T13-views.md R-22): the
   // thumb's side of the hand faces the eye and the back of the hand faces outward. The forearm arrives from below and
@@ -185,10 +196,10 @@ export function buildCockpit(): BuiltMesh {
   // crosses the near side of the grip above them. The grip shows above the thumb and below the little finger. rig 1.
   // Order: cuff, palm, fingers, thumb. Each face is given in the grip's own frame (gp).
   const glove: FaceOpts = { part: P.GLOVE, param: 1 };
-  pair(b, [WRIST_LO, along(WRIST_LO, 0.014), along(WRIST_HI, 0.014), WRIST_HI], { ...glove, edges: 15 });
+  pair(b, [WRIST_LO, along(WRIST_LO, CUFF), along(WRIST_HI, CUFF), WRIST_HI], { ...glove, edges: 15 });
   // The palm, thumb side on: from the wrist to the grip. Two quads; the wrist edge and the seam between them carry no line.
-  pair(b, [gp(0.004, -0.047), gp(0.044, -0.03), gp(0.052, 0.004), gp(0.002, 0.024)], { ...glove, edges: 9 });
-  pair(b, [gp(0.002, 0.024), gp(0.052, 0.004), gp(0.04, 0.026), gp(0.02, 0.032)], { ...glove, edges: 14 });
+  pair(b, [gp(0.004, -0.047), WRIST_LO, WRIST_HI, gp(0.002, 0.024)], { ...glove, edges: 9 });
+  pair(b, [gp(0.002, 0.024), WRIST_HI, gp(0.04, 0.026), gp(0.02, 0.032)], { ...glove, edges: 14 });
   // The fingertips, come round from behind: each from its bend, inside the grip's inner edge, to its tip, which rests on
   // the palm a little lower. They lie against each other, so each carries one line between it and the next, not two.
   for (let i = 0; i < FINGER_BEND.length; i++) {
